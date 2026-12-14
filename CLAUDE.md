@@ -10,7 +10,7 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 - `profile/.zshrc`: config zsh (plugins, locale, `~/.env` opcional, aliases git `us-*`, `instructor`, `rename-master`).
 - `profile/luispoliveira.zsh-theme`: prompt `[user@host] dir (git) 🐳docker $`.
 - `Dockerfile`: imagem de teste (`ARG BASE`, por defeito `debian:13-slim`) que corre o instalador a partir da cópia local.
-- `tests/idempotence.sh`: corre o instalador uma 2.ª vez dentro da imagem e falha se a config mudar.
+- `tests/idempotence.sh`: confirma que a instalação ficou completa, corre o instalador uma 2.ª vez dentro da imagem e falha se a config mudar.
 - `.github/workflows/ci.yml`: shellcheck e matriz Debian 13 / Ubuntu 24.04 / Ubuntu 26.04 em cada push e PR.
 - `package.json`: só tem scripts `docker:*`, sem dependências.
 
@@ -29,11 +29,14 @@ Corre antes de dares uma mudança por concluída:
 
 ```sh
 sh -n tools/install.sh                                  # sintaxe POSIX
+for f in tools/install.sh tests/*.sh; do sh -n "$f" || exit 1; done   # sintaxe POSIX dos testes
 shellcheck -s sh tools/install.sh tests/*.sh           # bloqueante no CI
 zsh -n profile/.zshrc profile/luispoliveira.zsh-theme   # sintaxe zsh
 docker build . -t server-shell:test                     # BASE=debian:13-slim por defeito
 docker build --build-arg BASE=ubuntu:24.04 . -t server-shell:test   # ou ubuntu:26.04
-docker run --rm --entrypoint sh server-shell:test /tmp/server-shell/tests/idempotence.sh   # 2.ª corrida idempotente
+docker run --rm --entrypoint sh server-shell:test -c '. /etc/os-release; echo $ID:$VERSION_ID'   # distro certa (ex. debian:13)
+docker run --rm --entrypoint sh server-shell:test -c 'cmp ~/.zshrc /tmp/server-shell/profile/.zshrc && zsh -i -c exit'   # usa a working tree
+docker run --rm --entrypoint sh server-shell:test /tmp/server-shell/tests/idempotence.sh   # instalação completa + 2.ª corrida idempotente
 docker run --rm -it server-shell:test                   # shell interativo para inspecionar
 ```
 

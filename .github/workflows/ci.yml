@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: sh -n tools/install.sh && sh -n tests/idempotence.sh
+      - run: for f in tools/install.sh tests/*.sh; do sh -n "$f" || exit 1; done
       - run: shellcheck -s sh tools/install.sh tests/*.sh
 
   install:

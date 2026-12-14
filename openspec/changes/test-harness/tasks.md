@@ -14,6 +14,7 @@
 
 - [x] 3.1 Escrever o `tests/idempotence.sh` em POSIX: snapshot, 2.ª corrida, novo snapshot e diff (design, decisão 2). Teste ao teste: confirmar que sai com exit 1 e mostra o diff quando a 2.ª corrida muda o estado. Para isso, acrescentar uma linha a `/tmp/server-shell/profile/.zshrc` dentro do container antes de correr o script. Verificação final: `shellcheck -s sh tests/idempotence.sh` sem avisos
 - [x] 3.2 Correr `docker run --rm --entrypoint sh <img> /tmp/server-shell/tests/idempotence.sh` nas 3 bases e confirmar exit 0. Se a 2.ª corrida do instalador sair com exit ≠ 0, a task PÁRA e reporta: isso contradiz a decisão 1 do proposal e não se contorna
+- [x] 3.3 Na verificação, confirmar que a 1.ª corrida deixou `oh-my-zsh.sh`, o tema e os 2 plugins (spec, cenário "Instalação incompleta"). Teste primeiro: com o `oh-my-zsh.sh` apagado, o script antigo saía com exit 0. Verificação: o script novo sai com exit 1 e indica o ficheiro em falta (com o `oh-my-zsh.sh` apagado e com um plugin apagado), e passa nas 3 bases
 
 ## 4. CI
 

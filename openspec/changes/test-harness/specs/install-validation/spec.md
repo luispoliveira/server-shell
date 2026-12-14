@@ -36,11 +36,15 @@ A instalação testada (no CI e localmente) SHALL usar os ficheiros de `tools/` 
 - **THEN** o `~/.zshrc` instalado na imagem é igual ao `profile/.zshrc` da working tree
 
 ### Requirement: Instalação bem-sucedida
-Em cada distro da matriz, a 1.ª corrida do instalador SHALL terminar com exit 0 e um zsh interativo SHALL arrancar e sair com exit 0 (`zsh -i -c exit`). Output no stderr durante o arranque do zsh NÃO é critério de falha nesta versão. A correção do locale (change `modular-installer`) vai torná-lo critério.
+Em cada distro da matriz, a 1.ª corrida do instalador SHALL terminar com exit 0 e deixar presentes `~/.oh-my-zsh/oh-my-zsh.sh`, o tema e os plugins `zsh-autosuggestions` e `zsh-syntax-highlighting`. Um zsh interativo SHALL arrancar e sair com exit 0 (`zsh -i -c exit`). Output no stderr no arranque do zsh NÃO é critério de falha nesta versão: a change `modular-installer` vai torná-lo critério.
 
 #### Scenario: Primeira instalação
 - **WHEN** o instalador corre numa imagem limpa de uma distro da matriz que já tem `git`, `curl` e `zsh`
 - **THEN** termina com exit 0 e `zsh -i -c exit` termina com exit 0
+
+#### Scenario: Instalação incompleta
+- **WHEN** a 1.ª corrida termina com exit 0 mas falta `~/.oh-my-zsh/oh-my-zsh.sh`, o tema ou um dos plugins (ex. o clone do oh-my-zsh falhou)
+- **THEN** o job falha e indica o ficheiro em falta, mesmo que `zsh -i -c exit` termine com exit 0
 
 #### Scenario: Avisos de setlocale no Debian slim
 - **WHEN** o `zsh -i -c exit` escreve avisos de `setlocale` no stderr mas termina com exit 0

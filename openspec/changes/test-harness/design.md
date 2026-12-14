@@ -41,6 +41,7 @@ As três distros diferem só na imagem base, e um segundo Dockerfile seria 100% 
 ### 2. A verificação de idempotência é um script POSIX que corre dentro da imagem
 
 Fica em `tests/idempotence.sh`, e a imagem já traz a 1.ª corrida feita pelo `docker build`. O script faz o seguinte:
+0. confirma que a 1.ª corrida deixou `~/.oh-my-zsh/oh-my-zsh.sh`, o tema e os 2 plugins. Isto é preciso porque o `zsh -i -c exit` sai com exit 0 mesmo sem o `oh-my-zsh.sh`: o `source` falha mas o shell não. E o `install.sh`, sem `set -e`, acaba com o exit do último `curl`. Sem este passo, um clone falhado do omz passava o CI;
 1. `zsh -i -c exit` termina com exit 0;
 2. guarda um snapshot: o `cksum` de `~/.zshrc`, o `cksum` do tema e o `ls` de `$ZSH_CUSTOM/plugins`;
 3. corre o instalador outra vez (`REPO_RAW=file:///tmp/server-shell sh /tmp/server-shell/tools/install.sh`) e exige exit 0;
@@ -57,14 +58,18 @@ Os backups `~/.zshrc-*` não entram no snapshot. O stderr do zsh não é avaliad
 
 ```
 lint  (ubuntu-latest, sem container)
-  sh -n tools/install.sh tests/*.sh
+  for f in tools/install.sh tests/*.sh; do sh -n "$f" || exit 1; done   # sh -n só aceita 1 script
   shellcheck -s sh tools/install.sh tests/*.sh      # já vem no runner
 install (needs: lint, matrix: debian:13-slim | ubuntu:24.04 | ubuntu:26.04, fail-fast: false)
   docker build --build-arg BASE=$matrix -t t .
+  test "$(docker run --rm --entrypoint sh t -c '. /etc/os-release; echo $ID:$VERSION_ID')" = "${BASE%-slim}"
+  docker run --rm --entrypoint sh t -c 'cmp ~/.zshrc /tmp/server-shell/profile/.zshrc && zsh -i -c exit'
   docker run --rm --entrypoint zsh t -n /tmp/server-shell/profile/.zshrc /tmp/server-shell/profile/luispoliveira.zsh-theme
   docker run --rm --entrypoint sh t /tmp/server-shell/tests/idempotence.sh
 ```
 
+- **A imagem tem de ser a distro pedida.** Um `--build-arg` que o Dockerfile não declara é ignorado sem erro (o Dockerfile antigo construía Alpine com `BASE=debian:13-slim` e os outros checks passavam). Comparar `/etc/os-release` com `${BASE%-slim}` garante que cada job testa a sua distro (spec, "Matriz de distros-alvo").
+- **A imagem tem de usar a working tree.** O `cmp` entre o `~/.zshrc` instalado e o `profile/.zshrc` copiado prova o requisito "Testa a working tree".
 - O `zsh -n` corre dentro da imagem e não no runner, para não ter de instalar zsh no runner. Corre nas três distros: é redundante, mas custa pouco e evita uma condição no YAML.
 - `fail-fast: false`: quando falha, quer-se ver quais distros falham, não só a primeira.
 - **Triggers:** `push` e `pull_request`. Com isto, os pushes diretos para o `master` também são verificados.

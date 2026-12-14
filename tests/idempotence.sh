@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs the installer a second time over an existing install and fails if the
-# shell config changed (spec: install-validation). Runs inside the test image:
+# Checks the 1st install run left a complete install, then runs the installer a
+# second time and fails if the shell config changed (spec: install-validation).
+# Runs inside the test image:
 #   docker run --rm --entrypoint sh <img> /tmp/server-shell/tests/idempotence.sh
 # ponytail: extra ~/.zshrc-<ts> backups are tolerated until modular-installer.
 set -u
@@ -16,6 +17,12 @@ snapshot() {
   cksum "$HOME/.zshrc" "$CUSTOM/themes/luispoliveira.zsh-theme" 2>&1
   ls "$CUSTOM/plugins" 2>&1
 }
+
+# zsh -i -c exit exits 0 even when oh-my-zsh.sh is missing, so check the files
+for f in "$HOME/.oh-my-zsh/oh-my-zsh.sh" "$CUSTOM/themes/luispoliveira.zsh-theme" \
+         "$CUSTOM/plugins/zsh-autosuggestions" "$CUSTOM/plugins/zsh-syntax-highlighting"; do
+  [ -e "$f" ] || fail "1st install run left $f missing"
+done
 
 zsh -i -c exit || fail "zsh -i -c exit before the 2nd run"
 snapshot > "$TMP/before"
