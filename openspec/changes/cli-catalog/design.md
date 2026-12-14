@@ -32,11 +32,11 @@ Ficheiro na raiz do repositório, lido com `while IFS='|' read …` sem `source`
 
 ```
 name|cmd|profiles|apt|min|brew|version|url|arch_x86_64,arch_aarch64|bin|sha_x86_64|sha_aarch64|description
-fzf|fzf|server,dev|fzf|0.48|fzf|0.76.0|https://github.com/junegunn/fzf/releases/download/v{version}/fzf-{version}-linux_{arch}.tar.gz|amd64,arm64|fzf|<64hex>|<64hex>|fuzzy finder (Ctrl-R, Ctrl-T)
+fzf|fzf|server dev|fzf|0.48|fzf|0.76.0|https://github.com/junegunn/fzf/releases/download/v{version}/fzf-{version}-linux_{arch}.tar.gz|amd64,arm64|fzf|<64hex>|<64hex>|fuzzy finder (Ctrl-R, Ctrl-T)
 ```
 
 - **`cmd`** é o comando que se procura no `PATH` e se instala; pode ser diferente do nome (`ripgrep` → `rg`, `tealdeer` → `tldr`).
-- **`profiles`:** vazio quer dizer opcional.
+- **`profiles`:** separados por espaços; vazio quer dizer opcional.
 - **`apt` / `brew`:** `-` quer dizer que o gestor não é usado (o `yq` tem `apt=-`).
 - **`min`:** vazio quer dizer sem versão mínima.
 - **`url`:** usa `{version}` e `{arch}`. Os nomes de arquitetura de cada projeto (`x86_64-unknown-linux-musl`, `amd64`, `linux-musl-x86_64`, …) ficam no campo 9.
@@ -80,20 +80,21 @@ senao                                  -> skip "no package and no release withou
 ### D5. Config: `configure_<nome>` em `components/<nome>.sh`, corrido depois da instalação
 Uma ferramenta do catálogo pode ter um `components/<nome>.sh` sem `PROFILES=`, só com `configure_<nome>`. O CLI corre-o depois de um `install_tool` bem-sucedido.
 - **starship:** o `components/starship.sh` passa a ter só o `configure_starship`, que liga o `~/.config/starship.toml`. Sai do `bin/server-shell` o caso especial do starship.
-- **tmux:** o `configure_tmux` liga o `~/.tmux.conf` a `profile/tmux.conf`, com `set -g set-clipboard on` e o terminal com `Ms` para o OSC52.
+- **tmux:** o `configure_tmux` liga o `~/.tmux.conf` a `profile/tmux.conf`, com `set -g set-clipboard on` e `terminal-features ',*:clipboard'` para o OSC52 (tmux ≥ 3.2, que as três distros e o brew têm). O `~/.tmux.conf.local` é carregado no fim.
 - **delta:** o `configure_delta` corre o `git config --global --get-all include.path`. Se ainda não tem o caminho do clone, corre `git config --global --add include.path <clone>/profile/delta.gitconfig`. Depois regista `gitconfig-include<TAB><caminho>` no estado. O `profile/delta.gitconfig` define o `core.pager`, o `interactive.diffFilter` e uma secção `[delta]` sem cores fixas.
 
 ### D6. Plugins: um 2.º bundle depois do `compinit`, gerado a partir de uma lista com marcas
 - O `profile/zsh_plugins.txt` fica com o que carrega antes do `compinit` (completions, oh-my-zsh `lib/`, `git`, `docker`).
 - O novo `profile/zsh_plugins_post.txt` tem, por esta ordem: `Aloxaf/fzf-tab # component:fzf-tab`, `zsh-users/zsh-autosuggestions`, `zsh-users/zsh-syntax-highlighting` e `zsh-users/zsh-history-substring-search # component:history-substring-search`.
-- Depois de instalar a seleção, o CLI filtra as linhas com `# component:X` cujo X não está no estado e gera o `~/.zsh_plugins_post.zsh` com o antidote. O `.zshrc` faz `source` dele logo a seguir ao `compinit`.
+- Depois de instalar a seleção, o CLI filtra as linhas com `# component:X` cujo X não está no estado e gera o `~/.zsh_plugins_post.zsh` com o antidote. O `.zshrc` faz `source` dele depois do `compinit` e do `fzf --zsh`: o script do fzf também liga o Tab, e carregá-lo antes deixa o Tab com o fzf-tab.
 - Os componentes `fzf-tab.sh` e `history-substring-search.sh` só declaram metadados; o `install_*` deles não faz nada.
 - O `.zshrc` liga as teclas ↑/↓ ao `history-substring-search-up/down`, só se esses widgets existirem.
 
 ### D7. Integração no `.zshrc`: só nomes novos, cada um protegido por `$+commands[...]`
 - Ativa o `source <(fzf --zsh)`, o `eval "$(zoxide init zsh)"`, o `eval "$(atuin init zsh)"` e `alias ll='eza -l'`, `la='eza -la'` e `lt='eza --tree --level=2'`.
 - Não define nenhum alias para `ls`, `cat`, `find`, `grep` nem `cd`.
-- O atuin é ativado depois do fzf, para ficar com o Ctrl-R quando os dois existem, que é o comportamento documentado do atuin.
+- O atuin é ativado depois do fzf, para ficar com o Ctrl-R quando os dois existem, e com `--disable-up-arrow`, para o ↑ continuar com o history-substring-search.
+- O script do `fzf --zsh` faz `setopt zle`, que falha sem terminal (`zsh -i -c`): o stderr desse `source` é descartado. Com terminal, as teclas ficam ligadas na mesma.
 
 ### D8. `tools/pin <nome> <versão>`
 - Lê a linha do `catalog.txt`, substitui a versão, descarrega as duas arquiteturas para um diretório temporário, calcula os sha256 e imprime a linha nova. Não escreve no catálogo.

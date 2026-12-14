@@ -20,7 +20,7 @@ No macOS, uma ferramenta do catálogo SHALL ser instalada pelo Homebrew. Em Debi
 
 #### Scenario: Debian 13 como root
 - **WHEN** se instala o perfil `server` como root em Debian 13
-- **THEN** o ripgrep, o fd e o bat vêm do apt e nada desses é escrito em `~/.local/bin`
+- **THEN** o ripgrep, o fd e o bat vêm do apt e nenhum binário deles é descarregado para `~/.local/bin` (lá ficam só os symlinks `fd` e `bat` do requisito "Nomes do Debian")
 
 #### Scenario: fzf antigo no apt
 - **WHEN** se instala o fzf como root em Ubuntu 24.04, onde o apt tem o fzf 0.44 e a mínima é 0.48

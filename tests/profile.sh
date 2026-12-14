@@ -33,6 +33,8 @@ check "server: fzf-tab on Tab" sh -c 'zsh -i -c "bindkey \"^I\"" 2>/dev/null | g
 # a function, or an alias in older zoxide (0.9.3 in Ubuntu 24.04)
 check "server: z from zoxide" [ "$(zi 'whence -w z')" != "z: none" ]
 check "server: ll uses eza" sh -c 'zsh -i -c "alias ll" 2>/dev/null | grep -q eza'
+fzf_zsh_ok() { v=$(zi 'fzf --version' | grep -o '^[0-9.]*'); [ -n "$v" ] && dpkg --compare-versions "$v" ge 0.48; }
+check "server: fzf in the interactive zsh is >= 0.48 (fzf --zsh)" fzf_zsh_ok
 check "server: Ctrl-R is the fzf history widget" sh -c 'zsh -i -c "bindkey \"^R\"" 2>/dev/null | grep -q fzf-history-widget'
 no_swap() { ! zi 'alias ls cat' | grep -q 'eza\|bat'; }
 check "server: ls and cat not swapped for eza or bat" no_swap

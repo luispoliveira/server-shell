@@ -126,6 +126,17 @@ fzf_first() {
 }
 check "--with fzf-tab: fzf installed before fzf-tab" fzf_first
 
+h=$(seeded_home root)
+out=$(HOME=$h sh "$CLI" install --profile server --with dust 2>&1); rc=$?
+check "--profile server --with dust (optional): exit 0" [ "$rc" -eq 0 ]
+check "--profile server --with dust (optional): dust in the state" state_has dust
+
+h=$(seeded_home root)
+out=$(HOME=$h sh "$CLI" install --profile dev 2>&1); rc=$?
+check "--profile dev: exit 0" [ "$rc" -eq 0 ]
+check "--profile dev: lazygit in the state" state_has lazygit
+check "--profile dev: optional atuin not installed" state_lacks atuin
+
 # --- skipped components (nosudo) ------------------------------------------------
 
 h=$(seeded_home nosudo)
