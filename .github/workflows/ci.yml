@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh -n tools/install.sh && sh -n tests/idempotence.sh
+      - run: shellcheck -s sh tools/install.sh tests/*.sh
+
+  install:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:13-slim", "ubuntu:24.04", "ubuntu:26.04"]
+    env:
+      BASE: ${{ matrix.base }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --build-arg BASE="$BASE" -t server-shell:test .
+      - name: image is the requested distro
+        run: test "$(docker run --rm --entrypoint sh server-shell:test -c '. /etc/os-release; echo $ID:$VERSION_ID')" = "${BASE%-slim}"
+      - name: image uses the working tree
+        run: docker run --rm --entrypoint sh server-shell:test -c 'cmp ~/.zshrc /tmp/server-shell/profile/.zshrc && zsh -i -c exit'
+      - run: docker run --rm --entrypoint zsh server-shell:test -n /tmp/server-shell/profile/.zshrc /tmp/server-shell/profile/luispoliveira.zsh-theme
+      - run: docker run --rm --entrypoint sh server-shell:test /tmp/server-shell/tests/idempotence.sh
