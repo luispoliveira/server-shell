@@ -46,6 +46,13 @@ O `Dockerfile` copia `tools/`, `profile/` e `tests/` e instala com `REPO_RAW=fil
 
 Os commits seguem Conventional Commits em inglês (`feat:`, `fix:`, …), como no histórico. Branch principal: `master`.
 
+## Roadmap
+
+O plano está em `docs/ROADMAP.md`. Quando uma change fica implementada (todas as tasks feitas), atualiza o roadmap no mesmo commit ou no seguinte:
+- marca com `[x]` os itens da fase que a change cumpriu e acrescenta `` _(change `<nome>`)_ ``;
+- se a implementação divergiu do texto do item (ex. outro ficheiro, outra abordagem), reescreve o item para descrever o que foi feito e porquê, numa linha;
+- itens só parcialmente cumpridos ficam `[ ]`, com o que falta.
+
 ## OpenSpec Explore & Propose
 
 When running OpenSpec explore or propose mode (the `openspec-explore` and `openspec-propose` skills), ask every clarifying question through the **`AskUserQuestion`** tool — never as plain text in the reply. Keep the skill's one-focused-question default; group related questions only when they unlock the same decision (max 4 per call), offer 2–4 concrete options each, and put the recommended option first with `(Recommended)`. Open-ended discussion and findings stay in normal text; only the questions go through the tool.

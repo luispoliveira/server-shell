@@ -31,7 +31,7 @@ O que mudou, ou vai mudar, e afeta o instalador:
   - **Node:** o 20 já está em EOL; o 22 chega a EOL em abril de 2027; o 24 é LTS. O default deve ser o LTS mais recente, via mise.
   - **PHP:** o 8.1 já está em EOL e o 8.2 deixa de ter correções de segurança no fim de 2026. Os defaults devem ser o 8.4/8.5.
   - **Python:** o 3.10 chega a EOL em outubro de 2026.
-- **Locale.** O `.zshrc` atual força `LC_ALL=en_US.UTF-8`. Em imagens Debian/Ubuntu mínimas esse locale não está gerado e aparecem avisos de `setlocale`. A correção é usar `C.UTF-8` quando `en_US.UTF-8` não existir.
+- **Locale.** O `.zshrc` atual força `LC_ALL=en_US.UTF-8`. Em imagens Debian/Ubuntu mínimas esse locale não está gerado. O zsh arranca sem avisos (verificado em Debian 13, Ubuntu 24.04 e 26.04), mas o `LC_ALL` fica a apontar para um locale que não existe, e outros programas podem avisar ou cair para `C`. A correção é usar `C.UTF-8` quando `en_US.UTF-8` não existir.
 - **`curl | sh`.** O stdin é o pipe do `curl`, por isso o menu tem de ler de `/dev/tty`. Além disso, todo o script deve ficar dentro de uma função `main` chamada na última linha, para que um download incompleto não execute metade do script.
 - **oh-my-zsh.** Para usar 3 plugins, carrega centenas de ficheiros. O antidote gera um bundle estático e o arranque fica bem mais rápido. O starship funciona igual em zsh e bash, em Linux e macOS.
 
@@ -99,7 +99,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 | Remoto | mosh | apt | brew | | opcional | opcional |
 | Extra | dust, duf, yazi, yq, sd, tealdeer, xh, doggo, mtr, hyperfine, dive, trash-cli | apt se existir, senão release | brew | | opcional | opcional |
 
-- **Aliases e funções do `.zshrc` atual:** `us-*`, `instructor`, `rename-master` e o indicador docker no prompt ficam iguais e passam para o perfil base.
+- **Aliases e funções do `.zshrc` atual:** `us-*`, `instructor` e `rename-master` ficam iguais e passam para o perfil base. O indicador docker do prompt sai: dependia do `DOCKER_MACHINE_NAME` (docker-machine, descontinuado) e usava emoji.
 - **Opcional:** o componente não entra no perfil, mas aparece no menu e pode ser pedido com `--with`.
 - **Componentes "Extra":** são ferramentas avulsas sem config. Cada uma é uma linha num ficheiro de catálogo (nome, pacote apt, pacote brew, repo de release), não um ficheiro em `components/`.
 - **PHP via mise:** fica de fora, porque compila a partir do código-fonte e precisa de muitas dependências de build. Nos servidores, os pacotes do sistema são mais fiáveis.
@@ -110,11 +110,11 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 - [ ] O `install.sh` passa a ser bootstrap: `main()` no fim, `set -eu`, verificação de `git`/`curl` com uma mensagem clara.
 - [ ] Criar `lib/common.sh` com: deteção de SO e versão, `sudo` opcional, backup e symlink, ficheiro de estado.
-- [ ] Componentes zsh, antidote, starship. A config do starship reproduz o tema atual: `[user@host] dir (git) 🐳 $`, com user a vermelho quando é root.
+- [ ] Componentes zsh, antidote, starship. A config do starship reproduz o tema atual só em ASCII: `[user@host] dir (git) $`, com user a vermelho e bold quando é root. O `$` fica sempre igual, porque o starship não distingue root no carácter do prompt, e o 🐳 sai.
 - [ ] Corrigir o locale com fallback para `C.UTF-8`.
 - [ ] Suportar `~/.zshrc.local`.
-- [ ] Trocar o `Dockerfile` para `debian:13-slim`. Juntar `docker/ubuntu.Dockerfile` (24.04 e 26.04) para testes locais.
-- [ ] Criar o CI: shellcheck e uma matriz de containers que corre o install duas vezes, para confirmar que é idempotente.
+- [x] Trocar o `Dockerfile` para `debian:13-slim`, com `ARG BASE` para testar Ubuntu 24.04 e 26.04 no mesmo ficheiro. Substitui o `docker/ubuntu.Dockerfile` previsto, que seria uma cópia. _(change `test-harness`)_
+- [x] Criar o CI: shellcheck e uma matriz de containers (Debian 13, Ubuntu 24.04, Ubuntu 26.04) que corre o install duas vezes, para confirmar que é idempotente. Também verifica que a imagem é a distro pedida, que usa a working tree e que a 1.ª instalação ficou completa. _(change `test-harness`)_
 
 ### Fase 2: escolha (fev – mar 2027)
 
