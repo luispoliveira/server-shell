@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2016 # zsh/sh code goes to sh -c in single quotes on purpose (args via "$1")
 # Component selection: profiles, flags, env vars, menu (spec: component-selection).
 # Runs as root inside the test image, each scenario with its own throwaway HOME:
 #   docker run --rm --entrypoint sh <img> /src/tests/selection.sh
