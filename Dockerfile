@@ -1,19 +1,33 @@
-# Test image; pick the distro with --build-arg BASE=ubuntu:24.04 (default Debian 13)
+# Test image; pick the distro with --build-arg BASE=ubuntu:24.04 (default Debian 13).
+# Stage "base" has no install yet: --target base runs the tests against a clean system.
 ARG BASE=debian:13-slim
-FROM ${BASE}
+FROM ${BASE} AS base
 
+# No zsh on purpose: the installer has to install it
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git curl zsh \
+ && apt-get install -y --no-install-recommends ca-certificates git curl \
  && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /workspace
+# The bootstrap clones a git repo, so turn the working tree (uncommitted changes included) into one
+COPY . /src
+RUN git -C /src init -q \
+ && git -C /src add -A \
+ && git -C /src -c user.name=test -c user.email=test@example.com commit -qm "working tree" \
+ && git config --system --add safe.directory /src/.git
 
-# Install from the local checkout so the image tests the working tree, not what is on GitHub
-COPY tools /tmp/server-shell/tools
-COPY profile /tmp/server-shell/profile
-COPY tests /tmp/server-shell/tests
-RUN REPO_RAW=file:///tmp/server-shell sh /tmp/server-shell/tools/install.sh
+# User without sudo, for the unprivileged install
+RUN useradd -m -s /bin/sh nosudo
 
-RUN usermod -s /bin/zsh root
+# Stage "nosudo": a server where an admin installed zsh and nothing else, for the
+# unprivileged install (docker run --user nosudo, test does the install)
+FROM base AS nosudo
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends zsh \
+ && rm -rf /var/lib/apt/lists/*
 
+# Default stage: installed as root
+FROM base
+RUN SERVER_SHELL_REPO=/src sh /src/tools/install.sh
+
+WORKDIR /root
 ENTRYPOINT ["/bin/zsh"]

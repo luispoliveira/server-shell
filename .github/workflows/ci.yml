@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: for f in tools/install.sh tests/*.sh; do sh -n "$f" || exit 1; done
-      - run: shellcheck -s sh tools/install.sh tests/*.sh
+      - run: for f in tools/install.sh bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done
+      - run: shellcheck -s sh -x tools/install.sh bin/server-shell lib/common.sh components/*.sh tests/*.sh
 
   install:
     needs: lint
@@ -24,9 +24,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build --build-arg BASE="$BASE" -t server-shell:test .
+      - run: docker build --build-arg BASE="$BASE" --target nosudo -t server-shell:nosudo .
       - name: image is the requested distro
         run: test "$(docker run --rm --entrypoint sh server-shell:test -c '. /etc/os-release; echo $ID:$VERSION_ID')" = "${BASE%-slim}"
-      - name: image uses the working tree
-        run: docker run --rm --entrypoint sh server-shell:test -c 'cmp ~/.zshrc /tmp/server-shell/profile/.zshrc && zsh -i -c exit'
-      - run: docker run --rm --entrypoint zsh server-shell:test -n /tmp/server-shell/profile/.zshrc /tmp/server-shell/profile/luispoliveira.zsh-theme
-      - run: docker run --rm --entrypoint sh server-shell:test /tmp/server-shell/tests/idempotence.sh
+      - run: docker run --rm --entrypoint zsh server-shell:test -n /src/profile/.zshrc
+      - name: idempotence as root
+        run: docker run --rm --entrypoint sh server-shell:test /src/tests/idempotence.sh
+      - name: idempotence as nosudo
+        run: docker run --rm --user nosudo --entrypoint sh server-shell:nosudo /src/tests/idempotence.sh
+      - run: docker run --rm --entrypoint sh server-shell:test /src/tests/bootstrap.sh
+      - run: docker run --rm --entrypoint sh server-shell:test /src/tests/profile.sh
+      - name: zsh starts offline with empty stderr
+        run: docker run --rm --network none --entrypoint sh server-shell:test -c 'err=$(zsh -i -c exit 2>&1 >/dev/null) && test -z "$err"'

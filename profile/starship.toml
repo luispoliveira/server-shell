@@ -1,0 +1,39 @@
+# Prompt: [user@host] dir (branch *) $  -- ASCII only, readable without special fonts.
+# User in bold red as root, green otherwise; $ in red after a failed command.
+add_newline = false
+format = '\[$username@$hostname\] $directory( $git_branch${custom.dirty}[\)](bold blue)) $character'
+
+[username]
+show_always = true
+format = '[$user]($style)'
+style_user = 'green'
+style_root = 'bold red'
+
+[hostname]
+ssh_only = false
+trim_at = ''
+format = '[$hostname]($style)'
+style = 'blue'
+
+[directory]
+truncation_length = 1
+truncate_to_repo = false
+read_only = ''
+format = '[$path]($style)'
+style = 'green'
+
+[git_branch]
+format = '[\(](bold blue)[$branch]($style)'
+style = 'red'
+
+# " *" when the repo has uncommitted or untracked changes (git_status would show one symbol per kind)
+[custom.dirty]
+when = 'test -n "$(git status --porcelain 2>/dev/null | head -n 1)"'
+require_repo = true
+shell = ['sh']
+format = '[ *](yellow)'
+
+[character]
+success_symbol = '[\$](green)'
+error_symbol = '[\$](red)'
+format = '$symbol '

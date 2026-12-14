@@ -1,0 +1,33 @@
+#!/bin/sh
+# server-shell CLI. Phase 1 only has "install"; update/uninstall/list/doctor come in phase 3.
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=lib/common.sh
+. "$ROOT/lib/common.sh"
+
+usage() {
+  echo "usage: server-shell install" >&2
+  exit 2
+}
+
+cmd_install() {
+  detect_os
+  # shellcheck source=components/zsh.sh
+  . "$ROOT/components/zsh.sh"
+  install_zsh
+  # shellcheck source=components/antidote.sh
+  . "$ROOT/components/antidote.sh"
+  install_antidote
+  # shellcheck source=components/starship.sh
+  . "$ROOT/components/starship.sh"
+  install_starship
+  link_file "$HOME/.zshrc" "$ROOT/profile/.zshrc"
+  link_file "$HOME/.config/starship.toml" "$ROOT/profile/starship.toml"
+  log "done"
+}
+
+case "${1:-}" in
+  install) cmd_install ;;
+  *) usage ;;
+esac

@@ -108,11 +108,11 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ### Fase 1: base (dez 2026 – jan 2027)
 
-- [ ] O `install.sh` passa a ser bootstrap: `main()` no fim, `set -eu`, verificação de `git`/`curl` com uma mensagem clara.
-- [ ] Criar `lib/common.sh` com: deteção de SO e versão, `sudo` opcional, backup e symlink, ficheiro de estado.
-- [ ] Componentes zsh, antidote, starship. A config do starship reproduz o tema atual só em ASCII: `[user@host] dir (git) $`, com user a vermelho e bold quando é root. O `$` fica sempre igual, porque o starship não distingue root no carácter do prompt, e o 🐳 sai.
-- [ ] Corrigir o locale com fallback para `C.UTF-8`.
-- [ ] Suportar `~/.zshrc.local`.
+- [x] O `install.sh` passa a ser bootstrap: `main()` no fim, `set -eu`, verificação de `git`/`curl` com uma mensagem clara. Clona `SERVER_SHELL_REPO` (substitui o `REPO_RAW`) e corre `bin/server-shell install`, um CLI que por agora só tem `install`. _(change `modular-installer`)_
+- [x] Criar `lib/common.sh` com: deteção de SO e versão, `sudo` opcional, backup e symlink, ficheiro de estado. O macOS é detetado e recusado com uma mensagem até à Fase 2. _(change `modular-installer`)_
+- [x] Componentes zsh, antidote, starship. O zsh vem do apt; sem privilégios falha e pede a um administrador; o `chsh` só corre com TTY e depois de perguntar, senão imprime o comando. O antidote é um clone fixado que gera o bundle estático na instalação (carrega `lib/` e os plugins `git`/`docker` do oh-my-zsh sem o framework). O starship vem do apt onde existe, senão da release fixada com sha256 verificado em `~/.local/bin` (nunca `curl | sh`). A config reproduz o tema atual só em ASCII: `[user@host] dir (branch *) $`, user a vermelho e bold quando é root, `$` sempre igual e sem 🐳. _(change `modular-installer`)_
+- [x] Corrigir o locale: `en_US.UTF-8` se estiver gerado, senão `C.UTF-8`. _(change `modular-installer`)_
+- [x] Suportar `~/.zshrc.local`, carregado no fim do `.zshrc` para poder sobrepor-se a tudo. _(change `modular-installer`)_
 - [x] Trocar o `Dockerfile` para `debian:13-slim`, com `ARG BASE` para testar Ubuntu 24.04 e 26.04 no mesmo ficheiro. Substitui o `docker/ubuntu.Dockerfile` previsto, que seria uma cópia. _(change `test-harness`)_
 - [x] Criar o CI: shellcheck e uma matriz de containers (Debian 13, Ubuntu 24.04, Ubuntu 26.04) que corre o install duas vezes, para confirmar que é idempotente. Também verifica que a imagem é a distro pedida, que usa a working tree e que a 1.ª instalação ficou completa. _(change `test-harness`)_
 

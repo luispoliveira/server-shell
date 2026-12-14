@@ -1,0 +1,14 @@
+# zsh plugins, loaded by antidote. The installer turns this list into the static
+# bundle ~/.zsh_plugins.zsh; rerun the installer after changing it.
+
+# Completions go on fpath before compinit
+zsh-users/zsh-completions kind:fpath path:src
+
+# oh-my-zsh pieces without the framework: lib/ (history, completion, key bindings) and plugins
+ohmyzsh/ohmyzsh path:lib
+ohmyzsh/ohmyzsh path:plugins/git
+ohmyzsh/ohmyzsh path:plugins/docker
+
+zsh-users/zsh-autosuggestions
+# Must come last
+zsh-users/zsh-syntax-highlighting

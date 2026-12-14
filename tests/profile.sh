@@ -1,0 +1,89 @@
+#!/bin/sh
+# shellcheck disable=SC2016 # zsh code goes to zsh -c in single quotes on purpose
+# Behaviour of the installed shell (spec: shell-profile). Runs as root inside the
+# test image, after the install done by the image build:
+#   docker run --rm --entrypoint sh <img> /src/tests/profile.sh
+set -u
+
+FAILS=0
+ok() { echo "ok   - $1"; }
+nok() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
+check() {
+  name=$1; shift
+  if "$@"; then ok "$name"; else nok "$name"; fi
+}
+# zi CMD: runs CMD in an interactive zsh, stdout only
+zi() { zsh -i -c "$1" 2>/dev/null; }
+
+# --- plugins and startup ----------------------------------------------------
+
+check "git aliases from oh-my-zsh: gst is git status" [ "$(zi 'alias gst')" = "gst='git status'" ]
+check "no oh-my-zsh framework: ZSH does not point to ~/.oh-my-zsh" [ "$(zi 'print -r -- ${ZSH:-}')" != "$HOME/.oh-my-zsh" ]
+omz_not_sourced() { ! zsh -i -x -c exit 2>&1 | grep -q 'oh-my-zsh\.sh'; }
+check "no oh-my-zsh framework: oh-my-zsh.sh not sourced" omz_not_sourced
+
+err=$(zsh -i -c exit 2>&1 >/dev/null); rc=$?
+check "clean startup: exit 0" [ "$rc" -eq 0 ]
+check "clean startup: empty stderr" [ -z "$err" ]
+[ -z "$err" ] || printf '%s\n' "$err"
+
+check "history: HISTFILE set and SAVEHIST > 0" [ "$(zi '[[ -n $HISTFILE ]] && (( SAVEHIST > 0 )) && echo yes')" = yes ]
+check "history: shared between sessions" [ "$(zi '[[ -o sharehistory && -o incappendhistory ]] && echo yes')" = yes ]
+
+# --- prompt (starship) -------------------------------------------------------
+
+ESC=$(printf '\033')
+# prompt [ARGS]: starship prompt as the shell would show it, colour codes kept
+prompt() { PATH="$HOME/.local/bin:$PATH" starship prompt "$@" 2>/dev/null; }
+strip() { sed "s/${ESC}\[[0-9;]*m//g"; }
+only_ascii() { [ -z "$(printf '%s' "$1" | strip | LC_ALL=C tr -d ' -~')" ]; }
+host=$(hostname)
+
+p=$(cd /var/log && prompt)
+check "prompt outside a repo: [root@host] log \$ " [ "$(printf '%s' "$p" | strip)" = "[root@$host] log \$ " ]
+check "prompt: only ASCII (outside a repo)" only_ascii "$p"
+check "prompt as root: user in bold red" sh -c 'printf "%s" "$1" | grep -qF "${2}[1;31mroot"' _ "$p" "$ESC"
+
+repo=$(mktemp -d)/app
+git init -q -b main "$repo"
+git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+p=$(cd "$repo" && prompt)
+check "prompt in a clean repo: (main) before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] app (main) \$ " ]
+check "prompt: only ASCII (clean repo)" only_ascii "$p"
+touch "$repo/new-file"
+p=$(cd "$repo" && prompt)
+check "prompt in a repo with changes: (main *) before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] app (main *) \$ " ]
+check "prompt: only ASCII (repo with changes)" only_ascii "$p"
+
+p=$(cd /var/log && prompt --status=1)
+check "prompt after a failed command: \$ in red" sh -c 'printf "%s" "$1" | grep -qF "${2}[31m\$"' _ "$p" "$ESC"
+check "prompt: only ASCII (failed command)" only_ascii "$p"
+
+# --- PATH, overrides, personal functions -------------------------------------
+
+path_first() { case "$(zi 'print -r -- $PATH')" in "$HOME/.local/bin:$HOME/bin:$HOME/.yarn/bin:"*) return 0 ;; esac; return 1; }
+check "PATH: ~/.local/bin, ~/bin and ~/.yarn/bin first" path_first
+check "PATH: zsh finds starship" [ -n "$(zi 'command -v starship')" ]
+
+no_local_files_clean() { [ ! -e "$HOME/.env" ] && [ ! -e "$HOME/.zshrc.local" ] && [ -z "$(zsh -i -c exit 2>&1 >/dev/null)" ]; }
+check "no ~/.env or ~/.zshrc.local: clean startup" no_local_files_clean
+printf "alias gst='git status -sb'\n" > "$HOME/.zshrc.local"
+check "local overrides: .zshrc.local loaded last, overrides gst" [ "$(zi 'alias gst')" = "gst='git status -sb'" ]
+rm -f "$HOME/.zshrc.local"
+
+check "personal aliases: us-main, us-master, us-develop" [ "$(zi 'alias us-main us-master us-develop' | wc -l)" -eq 3 ]
+check "personal functions: instructor, rename-master" [ "$(zi 'print ${+functions[instructor]}${+functions[rename-master]}')" = 11 ]
+instructor_on() {
+  [ "$(INSTRUCTOR=1 zsh -i -c 'print -r -- "${(e)PS1}|${+_ZSH_AUTOSUGGEST_DISABLED}"' 2>/dev/null)" = '$ |1' ]
+}
+check "INSTRUCTOR=1: prompt is \$ and autosuggestions off" instructor_on
+
+# --- locale (last: installs the locales package) ------------------------------
+
+check "locale: C.UTF-8 when en_US.UTF-8 is not generated" [ "$(zi 'print -r -- $LANG $LC_ALL')" = "C.UTF-8 C.UTF-8" ]
+apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends locales >/dev/null 2>&1 &&
+  localedef -i en_US -f UTF-8 en_US.UTF-8
+check "locale: en_US.UTF-8 when generated" [ "$(zi 'print -r -- $LANG $LC_ALL')" = "en_US.UTF-8 en_US.UTF-8" ]
+
+[ "$FAILS" -eq 0 ] || { echo "$FAILS scenario(s) failed" >&2; exit 1; }
+echo "OK: all profile scenarios passed"

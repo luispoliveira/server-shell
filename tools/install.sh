@@ -1,20 +1,32 @@
-# Source of profile files; override to test a branch or local copy (curl accepts file://)
-REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/luispoliveira/server-shell/master}"
+#!/bin/sh
+# server-shell bootstrap: clones the repo and runs its installer.
+#   sh -c "$(curl -fsSL https://raw.githubusercontent.com/luispoliveira/server-shell/master/tools/install.sh)"
+# All work happens in main(), called on the last line, so a truncated download runs nothing.
+set -eu
 
-# Install zsh
-RUNZSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+# Where the code comes from; override with a git URL or a local repo path to test a branch or a checkout
+SERVER_SHELL_REPO="${SERVER_SHELL_REPO:-https://github.com/luispoliveira/server-shell.git}"
 
-# Install zsh-autosuggestions
-git clone https://github.com/zsh-users/zsh-autosuggestions "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-autosuggestions"
+die() {
+  printf 'server-shell: %s\n' "$*" >&2
+  exit 1
+}
 
-# Install zsh-syntax-highlighting
-git clone https://github.com/zsh-users/zsh-syntax-highlighting.git "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting"
+main() {
+  for cmd in git curl; do
+    command -v "$cmd" >/dev/null 2>&1 || die "$cmd is required; install it and run again"
+  done
 
-# Backup existing config
-[ -f ~/.zshrc ] && cp ~/.zshrc ~/.zshrc-"$(date +%s)"
+  dir="$HOME/.local/share/server-shell"
+  if [ -d "$dir/.git" ]; then
+    git -C "$dir" pull --ff-only --quiet ||
+      die "could not update $dir (local changes or diverged history); fix or remove it and run again"
+  else
+    mkdir -p "$(dirname "$dir")"
+    git clone --quiet "$SERVER_SHELL_REPO" "$dir"
+  fi
 
-# Add custom config
-curl -fsSL "$REPO_RAW/profile/.zshrc" > ~/.zshrc
+  exec sh "$dir/bin/server-shell" install
+}
 
-# Add custom theme
-curl -fsSL "$REPO_RAW/profile/luispoliveira.zsh-theme" > "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/themes/luispoliveira.zsh-theme"
+main "$@"
