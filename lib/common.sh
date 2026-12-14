@@ -8,10 +8,20 @@ die() {
   exit 1
 }
 
-# Sets OS_ID (debian|ubuntu) or dies; macOS is detected first since it has no /etc/os-release
+# Sets OS_ID (debian|ubuntu|macos) or dies; macOS is detected first since it has no /etc/os-release
 detect_os() {
   if [ "$(uname -s)" = Darwin ]; then
-    die "macOS is not supported yet (planned for phase 2)"
+    [ "$(id -u)" -ne 0 ] || die "on macOS do not run as root (Homebrew refuses root); run as your user"
+    # brew outside the PATH (no "brew shellenv" in this shell): use it from where it is
+    if ! command -v brew >/dev/null 2>&1; then
+      for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        [ -x "$b" ] && PATH="${b%/brew}:$PATH" && break
+      done
+      command -v brew >/dev/null 2>&1 ||
+        die "Homebrew is required on macOS; install it from https://brew.sh, then run again"
+    fi
+    OS_ID=macos
+    return 0
   fi
   OS_ID=unknown
   if [ -r /etc/os-release ]; then
@@ -20,8 +30,17 @@ detect_os() {
   fi
   case "$OS_ID" in
     debian | ubuntu) ;;
-    *) die "unsupported system: $OS_ID (only Debian and Ubuntu)" ;;
+    *) die "unsupported system: $OS_ID (only Debian, Ubuntu and macOS)" ;;
   esac
+}
+
+# Path of the current user's login shell
+login_shell() {
+  if [ "$OS_ID" = macos ]; then
+    dscl . -read "/Users/$(id -un)" UserShell | sed 's/^UserShell: *//'
+  else
+    getent passwd "$(id -un)" | cut -d: -f7
+  fi
 }
 
 # Root, or a user with sudo: allowed to install system packages
@@ -74,4 +93,9 @@ link_file() {
 pkg_install() {
   apt_update_once
   as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" >/dev/null
+}
+
+# Homebrew install, quiet like apt; its output is shown only when it fails
+brew_install() {
+  out=$(brew install --quiet "$@" 2>&1) || { printf '%s\n' "$out" >&2; die "brew install $* failed"; }
 }

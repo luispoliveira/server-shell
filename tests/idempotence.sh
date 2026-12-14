@@ -10,6 +10,8 @@ SRC="${SERVER_SHELL_SRC:-/src}"
 CLONE="$HOME/.local/share/server-shell"
 STATE="$HOME/.local/state/server-shell/state"
 export PATH="$HOME/.local/bin:$PATH"
+# shellcheck source=tests/helpers.sh
+. "$SRC/tests/helpers.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -31,13 +33,6 @@ check_install() {
   cmp -s "$HOME/.zshrc" "$SRC/profile/.zshrc" || fail "$HOME/.zshrc differs from the working tree profile/.zshrc"
   err=$(zsh -i -c exit 2>&1 >/dev/null) || fail "zsh -i -c exit exited $?"
   [ -z "$err" ] || fail "zsh startup wrote to stderr: $err"
-}
-
-snapshot() {
-  readlink "$HOME/.zshrc" "$HOME/.config/starship.toml"
-  cksum < "$STATE"
-  cksum < "$HOME/.zsh_plugins.zsh"
-  for f in "$HOME"/.zshrc-* "$HOME"/.config/starship.toml-*; do [ -e "$f" ] && echo "backup $f"; done
 }
 
 check_install

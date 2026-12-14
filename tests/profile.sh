@@ -78,6 +78,23 @@ instructor_on() {
 }
 check "INSTRUCTOR=1: prompt is \$ and autosuggestions off" instructor_on
 
+# --- Homebrew outside the PATH (a stub at the Apple Silicon path) ----------------
+
+mkdir -p /opt/homebrew/bin
+cat > /opt/homebrew/bin/brew <<'EOF'
+#!/bin/sh
+[ "$1" = shellenv ] && echo 'export SS_BREW_SHELLENV=1; export PATH="/opt/homebrew/bin:$PATH"'
+EOF
+chmod 755 /opt/homebrew/bin/brew
+check "Homebrew outside the PATH: brew shellenv loaded" [ "$(zi 'print -r -- ${SS_BREW_SHELLENV:-}')" = 1 ]
+local_before_brew() {
+  zi 'print -r -- $PATH' | tr : '\n' | grep -nxE "$HOME/.local/bin|/opt/homebrew/bin" | head -1 | grep -q '\.local/bin'
+}
+check "Homebrew outside the PATH: ~/.local/bin before /opt/homebrew/bin" local_before_brew
+brew_err=$(zsh -i -c exit 2>&1 >/dev/null)
+check "Homebrew outside the PATH: empty stderr" [ -z "$brew_err" ]
+rm -rf /opt/homebrew
+
 # --- locale (last: installs the locales package) ------------------------------
 
 check "locale: C.UTF-8 when en_US.UTF-8 is not generated" [ "$(zi 'print -r -- $LANG $LC_ALL')" = "C.UTF-8 C.UTF-8" ]

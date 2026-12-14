@@ -1,33 +1,157 @@
 #!/bin/sh
-# server-shell CLI. Phase 1 only has "install"; update/uninstall/list/doctor come in phase 3.
+# server-shell CLI. Phase 2 has "install" with component selection; update/uninstall/list/doctor come in phase 3.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=lib/common.sh
 . "$ROOT/lib/common.sh"
 
+# Always installed, in this order; never part of the selection
+BASE="zsh antidote"
+PROFILE_NAMES="minimal server dev"
+
 usage() {
-  echo "usage: server-shell install" >&2
+  cat >&2 <<'EOF'
+usage: server-shell install [--profile minimal|server|dev] [--with a,b] [--without a,b] [--yes]
+  env: SERVER_SHELL_PROFILE, SERVER_SHELL_WITH, SERVER_SHELL_WITHOUT, SERVER_SHELL_YES=1
+EOF
   exit 2
 }
 
+# meta NAME KEY: a KEY="..." header line of components/NAME.sh, read without sourcing it
+meta() { sed -n "s/^$2=\"\(.*\)\"\$/\1/p" "$ROOT/components/$1.sh"; }
+
+# Selectable components: the ones that declare PROFILES, alphabetical (the menu numbering)
+selectable() {
+  for f in "$ROOT"/components/*.sh; do
+    n=${f##*/}
+    n=${n%.sh}
+    [ -n "$(meta "$n" PROFILES)" ] && echo "$n"
+  done
+  return 0
+}
+
+in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
+installed() { [ -f "$STATE_FILE" ] && grep -qxF "$(printf 'component\t%s' "$1")" "$STATE_FILE"; }
+
+# Profile components, plus with, minus without, plus anything already installed (runs only add)
+resolve() {
+  sel=
+  for n in $(selectable); do
+    if installed "$n" ||
+      { { in_list "$profile" "$(meta "$n" PROFILES)" || in_list "$n" "$with"; } && ! in_list "$n" "$without"; }; then
+      sel="$sel $n"
+    fi
+  done
+}
+
+validate() {
+  case "$profile" in
+    minimal | server | dev) ;;
+    *) die "unknown profile: '$profile' (profiles: $PROFILE_NAMES)" ;;
+  esac
+  all=$(selectable | tr '\n' ' ')
+  for n in $with $without; do
+    in_list "$n" "$all" || die "unknown component: $n (selectable: $all)"
+  done
+  for n in $with; do
+    in_list "$n" "$without" && die "$n is in both --with and --without"
+  done
+  return 0
+}
+
+tty_say() { printf '%s\n' "$*" >/dev/tty; }
+tty_read() {
+  printf '%s' "$1" >/dev/tty
+  read -r answer </dev/tty || die "no input; nothing installed"
+}
+
+menu() {
+  while :; do
+    tty_read 'server-shell: profile? 1) minimal 2) server 3) dev [1] '
+    case "$answer" in
+      '' | 1) profile=minimal ;;
+      2) profile=server ;;
+      3) profile=dev ;;
+      *) continue ;;
+    esac
+    break
+  done
+  resolve
+  while :; do
+    i=0
+    for n in $(selectable); do
+      i=$((i + 1))
+      mark='[ ]' note=
+      in_list "$n" "$sel" && mark='[x]'
+      installed "$n" && note=' (installed)'
+      tty_say "  $i) $mark $n: $(meta "$n" DESCRIPTION)$note"
+    done
+    tty_read 'server-shell: numbers to toggle, Enter to install: '
+    [ -z "$answer" ] && return 0
+    for t in $answer; do
+      n=
+      case "$t" in *[!0-9]*) ;; *) [ "$t" -ge 1 ] 2>/dev/null && n=$(selectable | sed -n "${t}p") ;; esac
+      if [ -z "$n" ]; then
+        tty_say "server-shell: invalid number: $t"
+      elif installed "$n"; then
+        tty_say "server-shell: $n is installed; remove it with: server-shell uninstall $n (phase 3)"
+      elif in_list "$n" "$sel"; then
+        # shellcheck disable=SC2086
+        sel=$(printf '%s\n' $sel | grep -vxF "$n" | tr '\n' ' ')
+      else
+        sel="$sel $n"
+      fi
+    done
+  done
+}
+
+install_component() {
+  # shellcheck source=/dev/null
+  . "$ROOT/components/$1.sh"
+  "install_$1"
+  state_add "$(printf 'component\t%s' "$1")"
+}
+
 cmd_install() {
+  profile='' with='' without='' yes='' given=''
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --profile) [ $# -ge 2 ] || usage; profile=$2 p_flag=1; shift 2 ;;
+      --with) [ $# -ge 2 ] || usage; with="$with,$2" w_flag=1; shift 2 ;;
+      --without) [ $# -ge 2 ] || usage; without="$without,$2" wo_flag=1; shift 2 ;;
+      --yes) yes=1; shift ;;
+      *) usage ;;
+    esac
+  done
+  # A flag beats the env var of the same field; any of them means no menu
+  [ -z "${p_flag:-}" ] && profile=${SERVER_SHELL_PROFILE:-}
+  [ -z "${w_flag:-}" ] && with=${SERVER_SHELL_WITH:-}
+  [ -z "${wo_flag:-}" ] && without=${SERVER_SHELL_WITHOUT:-}
+  [ "${SERVER_SHELL_YES:-}" = 1 ] && yes=1
+  [ -n "${p_flag:-}${w_flag:-}${wo_flag:-}$profile$with$without$yes" ] && given=1
+  with=$(echo "$with" | tr , ' ') without=$(echo "$without" | tr , ' ')
+  # An empty env var means unset; an empty --profile is an unknown profile (validate)
+  [ -z "${p_flag:-}" ] && profile=${profile:-minimal}
+  [ -n "$yes" ] && export SERVER_SHELL_YES=1
+
+  validate
   detect_os
-  # shellcheck source=components/zsh.sh
-  . "$ROOT/components/zsh.sh"
-  install_zsh
-  # shellcheck source=components/antidote.sh
-  . "$ROOT/components/antidote.sh"
-  install_antidote
-  # shellcheck source=components/starship.sh
-  . "$ROOT/components/starship.sh"
-  install_starship
+  if [ -z "$given" ] && (exec </dev/tty) 2>/dev/null; then
+    menu
+  else
+    resolve
+  fi
+
+  for n in $BASE $sel; do install_component "$n"; done
   link_file "$HOME/.zshrc" "$ROOT/profile/.zshrc"
-  link_file "$HOME/.config/starship.toml" "$ROOT/profile/starship.toml"
+  if in_list starship "$sel"; then
+    link_file "$HOME/.config/starship.toml" "$ROOT/profile/starship.toml"
+  fi
   log "done"
 }
 
 case "${1:-}" in
-  install) cmd_install ;;
+  install) shift; cmd_install "$@" ;;
   *) usage ;;
 esac

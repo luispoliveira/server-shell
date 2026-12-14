@@ -5,35 +5,8 @@
 set -u
 
 SRC="${SERVER_SHELL_SRC:-/src}"
-FAILS=0
-
-ok() { echo "ok   - $1"; }
-nok() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
-check() {
-  name=$1; shift
-  if "$@"; then ok "$name"; else nok "$name"; fi
-}
-out_has() { printf '%s\n' "$out" | grep -qi -- "$1"; }
-exited_nonzero() { [ "$rc" -ne 0 ]; }
-
-# Dir with a symlink to every command in the system PATH except the ones given
-path_without() {
-  d=$(mktemp -d); chmod 755 "$d"
-  for dir in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do
-    [ -d "$dir" ] || continue
-    for f in "$dir"/*; do
-      [ -e "$f" ] || continue
-      n=${f##*/}
-      [ -e "$d/$n" ] && continue
-      skip=0
-      for x in "$@"; do [ "$n" = "$x" ] && skip=1; done
-      [ "$skip" = 1 ] || ln -s "$f" "$d/$n"
-    done
-  done
-  echo "$d"
-}
-
-empty_dir() { [ -z "$(ls -A "$1")" ]; }
+# shellcheck source=tests/helpers.sh
+. "$SRC/tests/helpers.sh"
 
 # --- bootstrap -------------------------------------------------------------
 
@@ -71,12 +44,38 @@ out=$(HOME=$h sh "$SRC/bin/server-shell" 2>&1); rc=$?
 check "no subcommand: exit != 0" exited_nonzero
 check "no subcommand: shows usage" out_has usage
 
-h=$(mktemp -d); stub=$(mktemp -d)
-printf '#!/bin/sh\necho Darwin\n' > "$stub/uname"; chmod +x "$stub/uname"
-out=$(HOME=$h PATH="$stub:$PATH" sh "$SRC/bin/server-shell" install 2>&1); rc=$?
-check "macOS: exit != 0" exited_nonzero
-check "macOS: message says not supported yet" out_has macos
-check "macOS: changes nothing" empty_dir "$h"
+# macOS, faked with a uname that says Darwin (no brew anywhere in the image)
+darwin=$(mktemp -d); chmod 755 "$darwin"
+printf '#!/bin/sh\necho Darwin\n' > "$darwin/uname"; chmod 755 "$darwin/uname"
+
+h=$(mktemp -d)
+out=$(HOME=$h PATH="$darwin:$PATH" sh "$SRC/bin/server-shell" install 2>&1); rc=$?
+check "macOS as root: exit != 0" exited_nonzero
+check "macOS as root: asks for a non-root user" out_has "as root"
+check "macOS as root: changes nothing" empty_dir "$h"
+
+h=$(nosudo_home)
+out=$(as_nosudo "$h" "PATH='$darwin:$PATH' sh '$SRC/bin/server-shell' install" 2>&1); rc=$?
+check "macOS without Homebrew: exit != 0" exited_nonzero
+check "macOS without Homebrew: message names Homebrew" out_has homebrew
+check "macOS without Homebrew: changes nothing" empty_dir "$h"
+
+# Unsupported distro: a fake /etc/os-release, put back right after
+cp /etc/os-release /tmp/os-release.bak
+rm -f /etc/os-release; printf 'ID=alpine\n' > /etc/os-release
+h=$(mktemp -d)
+out=$(HOME=$h sh "$SRC/bin/server-shell" install 2>&1); rc=$?
+rm -f /etc/os-release; cp /tmp/os-release.bak /etc/os-release
+check "alpine: exit != 0" exited_nonzero
+check "alpine: message names alpine" out_has alpine
+check "alpine: changes nothing" empty_dir "$h"
+
+# macOS zsh: the system /bin/zsh is the one proposed, even with another zsh first on the
+# PATH (here /usr/bin/zsh; on a Mac, Homebrew's, which is not in /etc/shells)
+out=$(sh -c '. "$1/lib/common.sh"; . "$1/components/zsh.sh"; OS_ID=macos
+  login_shell() { echo /bin/bash; }; SERVER_SHELL_YES=1 install_zsh' _ "$SRC" 2>&1); rc=$?
+check "macOS zsh: exit 0" [ "$rc" -eq 0 ]
+check "macOS zsh: proposes chsh -s /bin/zsh" out_has "chsh -s /bin/zsh"
 
 # --- full install twice over a HOME with user files ------------------------
 
@@ -118,11 +117,6 @@ check "no TTY: prints the chsh command" out_has "chsh -s"
 
 # --- zsh component ----------------------------------------------------------
 
-# Throwaway HOME owned by the unprivileged user "nosudo"
-nosudo_home() { d=$(mktemp -d); chown nosudo "$d"; echo "$d"; }
-# as_nosudo HOME CMD: runs CMD as nosudo with that HOME
-as_nosudo() { su nosudo -s /bin/sh -c "cd '$1' && HOME='$1' $2"; }
-
 nozsh=$(path_without zsh sudo)
 nh=$(nosudo_home)
 out=$(as_nosudo "$nh" "PATH='$nozsh' sh '$SRC/bin/server-shell' install" 2>&1); rc=$?
@@ -141,6 +135,14 @@ check "user without sudo: exit 0" [ "$rc" -eq 0 ]
 [ "$rc" -eq 0 ] || printf '%s\n' "$out"
 check "user without sudo: no apt-get call" [ ! -e "$stub/calls" ]
 check "user without sudo: starship in ~/.local/bin" [ -x "$nh/.local/bin/starship" ]
+
+# curl | sh -s -- <args>: the script comes on stdin and the args reach the install
+nh=$(nosudo_home)
+out=$(as_nosudo "$nh" "SERVER_SHELL_REPO='$SRC' PATH='$(path_without sudo starship)' sh -s -- --without starship < '$SRC/tools/install.sh'" 2>&1); rc=$?
+check "sh -s -- --without starship: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "sh -s -- --without starship: install ran" [ -L "$nh/.zshrc" ]
+check "sh -s -- --without starship: no starship installed" [ ! -e "$nh/.local/bin/starship" ]
 
 # --- starship component ------------------------------------------------------
 

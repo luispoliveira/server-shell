@@ -1,6 +1,7 @@
 #!/bin/sh
 # server-shell bootstrap: clones the repo and runs its installer.
 #   sh -c "$(curl -fsSL https://raw.githubusercontent.com/luispoliveira/server-shell/master/tools/install.sh)"
+#   curl -fsSL …/tools/install.sh | sh -s -- --profile server --yes   (args go to "server-shell install")
 # All work happens in main(), called on the last line, so a truncated download runs nothing.
 set -eu
 
@@ -26,7 +27,7 @@ main() {
     git clone --quiet "$SERVER_SHELL_REPO" "$dir"
   fi
 
-  exec sh "$dir/bin/server-shell" install
+  exec sh "$dir/bin/server-shell" install "$@"
 }
 
 main "$@"

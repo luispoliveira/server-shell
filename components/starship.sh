@@ -1,6 +1,13 @@
 # shellcheck shell=sh
-# starship: apt when the package exists and we have privileges, otherwise the pinned
-# GitHub release, checked against its sha256, in ~/.local/bin. Never a remote script.
+# starship: Homebrew on macOS; apt when the package exists and we have privileges,
+# otherwise the pinned GitHub release, checked against its sha256, in ~/.local/bin.
+# Never a remote script.
+
+# Read by bin/server-shell without sourcing (one per line, this exact form)
+# shellcheck disable=SC2034
+PROFILES="minimal server dev"
+# shellcheck disable=SC2034
+DESCRIPTION="prompt [user@host] dir (branch *)"
 
 STARSHIP_VERSION=1.28.0
 STARSHIP_SHA256_x86_64=fbb1a6b10f148b0cc7a174601430d0f29b80df2a115f2ab2cfc3b1c744df0e04
@@ -8,6 +15,11 @@ STARSHIP_SHA256_aarch64=d29296faadd11db877086492dca0a3e8bb042ddaf9c3501323102a35
 
 install_starship() {
   if command -v starship >/dev/null 2>&1 || [ -x "$HOME/.local/bin/starship" ]; then
+    return 0
+  fi
+  if [ "$OS_ID" = macos ]; then
+    log "installing starship (brew)"
+    brew_install starship
     return 0
   fi
   if pkg_available starship; then

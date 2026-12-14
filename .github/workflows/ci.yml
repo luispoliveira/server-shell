@@ -34,5 +34,13 @@ jobs:
         run: docker run --rm --user nosudo --entrypoint sh server-shell:nosudo /src/tests/idempotence.sh
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/bootstrap.sh
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/profile.sh
+      - run: docker run --rm --entrypoint sh server-shell:test /src/tests/selection.sh
       - name: zsh starts offline with empty stderr
         run: docker run --rm --network none --entrypoint sh server-shell:test -c 'err=$(zsh -i -c exit 2>&1 >/dev/null) && test -z "$err"'
+
+  macos:
+    needs: lint
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh tests/macos.sh

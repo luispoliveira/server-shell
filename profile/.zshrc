@@ -12,6 +12,14 @@ ZSH_CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/server-shell
 [[ -d $ZSH_CACHE_DIR/completions ]] || mkdir -p $ZSH_CACHE_DIR/completions
 fpath=($ZSH_CACHE_DIR/completions $fpath)
 
+# Homebrew (macOS) when its shellenv is not loaded yet; before ~/.local/bin so that stays first
+if (( ! $+commands[brew] )); then
+  for _ss_b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [[ -x $_ss_b ]] && { eval "$($_ss_b shellenv)"; break; }
+  done
+  unset _ss_b
+fi
+
 export PATH="$HOME/.local/bin:$HOME/bin:$HOME/.yarn/bin:$PATH"
 
 # en_US.UTF-8 when generated; minimal images only have C.UTF-8

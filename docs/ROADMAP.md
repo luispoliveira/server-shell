@@ -109,7 +109,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 ### Fase 1: base (dez 2026 – jan 2027)
 
 - [x] O `install.sh` passa a ser bootstrap: `main()` no fim, `set -eu`, verificação de `git`/`curl` com uma mensagem clara. Clona `SERVER_SHELL_REPO` (substitui o `REPO_RAW`) e corre `bin/server-shell install`, um CLI que por agora só tem `install`. _(change `modular-installer`)_
-- [x] Criar `lib/common.sh` com: deteção de SO e versão, `sudo` opcional, backup e symlink, ficheiro de estado. O macOS é detetado e recusado com uma mensagem até à Fase 2. _(change `modular-installer`)_
+- [x] Criar `lib/common.sh` com: deteção de SO e versão, `sudo` opcional, backup e symlink, ficheiro de estado. O macOS era recusado até à Fase 2 (suportado desde a change `macos`). _(change `modular-installer`)_
 - [x] Componentes zsh, antidote, starship. O zsh vem do apt; sem privilégios falha e pede a um administrador; o `chsh` só corre com TTY e depois de perguntar, senão imprime o comando. O antidote é um clone fixado que gera o bundle estático na instalação (carrega `lib/` e os plugins `git`/`docker` do oh-my-zsh sem o framework). O starship vem do apt onde existe, senão da release fixada com sha256 verificado em `~/.local/bin` (nunca `curl | sh`). A config reproduz o tema atual só em ASCII: `[user@host] dir (branch *) $`, user a vermelho e bold quando é root, `$` sempre igual e sem 🐳. _(change `modular-installer`)_
 - [x] Corrigir o locale: `en_US.UTF-8` se estiver gerado, senão `C.UTF-8`. _(change `modular-installer`)_
 - [x] Suportar `~/.zshrc.local`, carregado no fim do `.zshrc` para poder sobrepor-se a tudo. _(change `modular-installer`)_
@@ -118,13 +118,13 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ### Fase 2: escolha (fev – mar 2027)
 
-- [ ] Flags `--profile`, `--with`, `--without`, `--yes` e as env vars equivalentes.
-- [ ] Menu interativo em POSIX `sh` via `/dev/tty`: lista numerada em que escreves os números a ligar/desligar. Não depende de `whiptail`/`dialog`, que não existem no macOS.
-- [ ] Componentes CLI (fzf, rg, fd, bat, eza, zoxide, btop, jq), com a regra "apt se a versão chegar, senão release".
+- [x] Flags `--profile`, `--with`, `--without`, `--yes` e as env vars equivalentes (a flag ganha à env var; uma corrida só acrescenta). zsh e antidote ficam base, fora da seleção, e o starship é o 1.º componente selecionável. _(change `component-selection`)_
+- [x] Menu interativo em POSIX `sh` via `/dev/tty`, em dois passos: perfil, depois lista numerada em que escreves os números a ligar/desligar. Não depende de `whiptail`/`dialog`, que não existem no macOS. _(change `component-selection`)_
+- [ ] Componentes CLI (fzf, rg, fd, bat, eza, zoxide, btop, jq), com a regra "apt se a versão chegar, senão release". Traz também o `DEPENDS` (a 1.ª dependência real é fzf-tab → fzf), que ficou fora da change `component-selection`.
 - [ ] Plugins fzf-tab e zsh-history-substring-search.
 - [ ] Componentes do perfil `server`: delta, ncdu, lnav, lazydocker. O tmux ganha a config OSC52.
 - [ ] Catálogo de componentes "Extra" e opcionais: atuin, lazygit, gh, mosh, dust, duf, yazi, yq, sd, tealdeer, xh, doggo, mtr, hyperfine, dive, trash-cli.
-- [ ] Adicionar o macOS ao CI (`macos-latest`), com Homebrew.
+- [x] Suporte a macOS com Homebrew (sem brew falha e aponta para brew.sh; nunca como root; zsh do sistema; starship pelo brew; `brew shellenv` no `.zshrc`) e job `macos-latest` no CI a correr o `tests/macos.sh`. Intel fica só na procura do brew, sem job próprio. _(change `macos`)_
 
 ### Fase 3: ciclo de vida (abr – mai 2027)
 
