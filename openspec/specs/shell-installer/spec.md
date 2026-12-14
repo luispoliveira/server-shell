@@ -21,7 +21,7 @@ Antes de qualquer alteração, o bootstrap SHALL verificar que `git` e `curl` ex
 - **THEN** termina com exit ≠ 0, a mensagem nomeia `git` e nenhum ficheiro é alterado
 
 ### Requirement: Origem do código
-O bootstrap SHALL clonar o repositório indicado por `SERVER_SHELL_REPO` (URL git ou caminho local; por defeito o fork no GitHub) para `~/.local/share/server-shell` e correr `bin/server-shell install` a partir desse clone. Se o clone já existir, SHALL fazer `git pull --ff-only` em vez de clonar.
+O bootstrap SHALL clonar o repositório indicado por `SERVER_SHELL_REPO` (URL git ou caminho local; por defeito o fork no GitHub) para `~/.local/share/server-shell` e correr `bin/server-shell install` a partir desse clone, passando-lhe todos os argumentos que recebeu. Se o clone já existir, SHALL fazer `git pull --ff-only` em vez de clonar.
 
 #### Scenario: Primeira execução
 - **WHEN** o bootstrap corre sem `~/.local/share/server-shell`
@@ -35,8 +35,12 @@ O bootstrap SHALL clonar o repositório indicado por `SERVER_SHELL_REPO` (URL gi
 - **WHEN** o `git pull --ff-only` falha (ex. alterações locais ou histórico divergente)
 - **THEN** o bootstrap termina com exit ≠ 0 e uma mensagem com o caminho do clone, sem correr o `install`
 
+#### Scenario: Argumentos via curl | sh
+- **WHEN** o bootstrap corre como `sh -s -- --without starship` com o script no stdin
+- **THEN** o `install` recebe `--without starship` e o starship não é instalado
+
 ### Requirement: CLI de instalação
-O `bin/server-shell` SHALL aceitar o subcomando `install`. Qualquer outro subcomando, ou nenhum, SHALL mostrar o uso e terminar com exit ≠ 0.
+O `bin/server-shell` SHALL aceitar o subcomando `install`, com as opções de seleção da capability `component-selection`. Qualquer outro subcomando, ou nenhum, SHALL mostrar o uso e terminar com exit ≠ 0.
 
 #### Scenario: Subcomando desconhecido
 - **WHEN** se corre `bin/server-shell update`
@@ -68,7 +72,7 @@ O instalador SHALL instalar o `zsh` pelo gestor de pacotes quando falta e há pr
 - **THEN** termina com exit ≠ 0 e a mensagem indica que o zsh tem de ser instalado por um administrador
 
 ### Requirement: Shell por defeito
-Quando o shell de login não é o zsh, o instalador SHALL perguntar via `/dev/tty` se o deve mudar, e só com resposta afirmativa corre `chsh`. Sem TTY, SHALL NOT correr `chsh` e SHALL imprimir o comando para o fazer à mão.
+Quando o shell de login não é o zsh, o instalador SHALL perguntar via `/dev/tty` se o deve mudar, e só com resposta afirmativa corre `chsh`. Sem TTY, ou com `--yes`/`SERVER_SHELL_YES=1`, SHALL NOT correr `chsh` e SHALL imprimir o comando para o fazer à mão.
 
 #### Scenario: Sem TTY
 - **WHEN** o `install` corre sem terminal (CI, `docker build`, cloud-init) e o shell de login não é o zsh
@@ -77,6 +81,10 @@ Quando o shell de login não é o zsh, o instalador SHALL perguntar via `/dev/tt
 #### Scenario: Já é zsh
 - **WHEN** o shell de login já é o zsh
 - **THEN** o instalador não pergunta nem corre `chsh`
+
+#### Scenario: --yes num terminal
+- **WHEN** o `install` corre num terminal com `--yes` e o shell de login não é o zsh
+- **THEN** não há pergunta, o `chsh` não corre e o output inclui o comando `chsh -s <caminho do zsh>`
 
 ### Requirement: Componente antidote
 O instalador SHALL clonar o antidote numa versão fixada e gerar o bundle estático dos plugins durante a instalação, de modo que o arranque do zsh não descarregue nada.
@@ -97,7 +105,7 @@ O instalador SHALL instalar o starship pelo gestor de pacotes quando o pacote ex
 - **THEN** o instalador termina com exit ≠ 0 e nenhum binário do starship é instalado
 
 ### Requirement: Configuração por symlink com backup
-O instalador SHALL ligar `~/.zshrc` a `profile/.zshrc` e `~/.config/starship.toml` a `profile/starship.toml` do clone, por symlink. Um ficheiro anterior que não seja já esse symlink SHALL ser movido para um backup com timestamp antes de o symlink ser criado.
+O instalador SHALL ligar `~/.zshrc` a `profile/.zshrc` do clone, por symlink, em todas as corridas, e `~/.config/starship.toml` a `profile/starship.toml` quando o starship está na seleção. Um ficheiro anterior que não seja já esse symlink SHALL ser movido para um backup com timestamp antes de o symlink ser criado.
 
 #### Scenario: .zshrc existente
 - **WHEN** o `~/.zshrc` é um ficheiro normal
@@ -107,12 +115,24 @@ O instalador SHALL ligar `~/.zshrc` a `profile/.zshrc` e `~/.config/starship.tom
 - **WHEN** o `~/.zshrc` já é o symlink para o clone
 - **THEN** não é criado nenhum backup
 
+#### Scenario: starship excluído
+- **WHEN** o `install` corre com `--without starship` numa máquina com um `~/.config/starship.toml` próprio
+- **THEN** esse ficheiro fica intocado e não é criado nenhum backup dele
+
 ### Requirement: Ficheiro de estado
-O instalador SHALL registar em `~/.local/state/server-shell/` cada backup feito (original e destino) e cada symlink criado. Uma entrada que já exista SHALL NOT ser duplicada.
+O instalador SHALL registar em `~/.local/state/server-shell/` cada backup feito (original e destino), cada symlink criado e cada componente instalado com sucesso, base incluídos (`component<TAB><nome>`). Uma entrada que já exista SHALL NOT ser duplicada.
 
 #### Scenario: Registo de backup
 - **WHEN** o `install` faz backup do `~/.zshrc`
 - **THEN** o ficheiro de estado tem uma entrada com o caminho original e o caminho do backup
+
+#### Scenario: Registo de componentes
+- **WHEN** o `install` corre com o perfil `minimal`
+- **THEN** o ficheiro de estado tem uma entrada `component` para `zsh`, `antidote` e `starship`
+
+#### Scenario: Componente excluído
+- **WHEN** o `install` corre com `--without starship` numa máquina sem starship
+- **THEN** o ficheiro de estado não tem a entrada `component` do `starship`
 
 ### Requirement: Ficheiros do utilizador intocados
 O instalador SHALL NOT criar, alterar ou apagar `~/.env`, `~/.zshrc.local` nem `~/.oh-my-zsh`.
