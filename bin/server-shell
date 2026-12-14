@@ -5,6 +5,8 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=lib/common.sh
 . "$ROOT/lib/common.sh"
+# shellcheck source=lib/catalog.sh
+. "$ROOT/lib/catalog.sh"
 
 # Always installed, in this order; never part of the selection
 BASE="zsh antidote"
@@ -18,17 +20,21 @@ EOF
   exit 2
 }
 
-# meta NAME KEY: a KEY="..." header line of components/NAME.sh, read without sourcing it
-meta() { sed -n "s/^$2=\"\(.*\)\"\$/\1/p" "$ROOT/components/$1.sh"; }
+# meta NAME KEY: PROFILES and DESCRIPTION from the catalog entry or, for a component, a
+# KEY="..." header line of components/NAME.sh (read without sourcing it); DEPENDS only there
+meta() {
+  if [ "$2" != DEPENDS ] && cat_load "$1"; then
+    if [ "$2" = PROFILES ]; then echo "$c_profiles"; else echo "$c_desc"; fi
+  elif [ -f "$ROOT/components/$1.sh" ]; then
+    sed -n "s/^$2=\"\(.*\)\"\$/\1/p" "$ROOT/components/$1.sh"
+  fi
+}
 
-# Selectable components: the ones that declare PROFILES, alphabetical (the menu numbering)
+# Selectable: catalog tools plus components that declare PROFILES (empty: optional),
+# alphabetical (the menu numbering)
 selectable() {
-  for f in "$ROOT"/components/*.sh; do
-    n=${f##*/}
-    n=${n%.sh}
-    [ -n "$(meta "$n" PROFILES)" ] && echo "$n"
-  done
-  return 0
+  { cat_names
+    grep -l '^PROFILES=' "$ROOT"/components/*.sh | sed 's#.*/##; s#\.sh$##'; } | LC_ALL=C sort
 }
 
 in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -43,6 +49,14 @@ resolve() {
       sel="$sel $n"
     fi
   done
+  add_depends
+}
+
+# Adds the dependencies of the selected components (one level: DEPENDS names catalog tools)
+add_depends() {
+  for n in $sel; do
+    for d in $(meta "$n" DEPENDS); do in_list "$d" "$sel" || sel="$sel $d"; done
+  done
 }
 
 validate() {
@@ -56,6 +70,12 @@ validate() {
   done
   for n in $with; do
     in_list "$n" "$without" && die "$n is in both --with and --without"
+  done
+  resolve
+  for n in $sel; do
+    for d in $(meta "$n" DEPENDS); do
+      in_list "$d" "$without" && die "$n needs $d: drop $d from --without, or add --without $n"
+    done
   done
   return 0
 }
@@ -88,7 +108,7 @@ menu() {
       tty_say "  $i) $mark $n: $(meta "$n" DESCRIPTION)$note"
     done
     tty_read 'server-shell: numbers to toggle, Enter to install: '
-    [ -z "$answer" ] && return 0
+    [ -z "$answer" ] && { add_depends; return 0; }
     for t in $answer; do
       n=
       case "$t" in *[!0-9]*) ;; *) [ "$t" -ge 1 ] 2>/dev/null && n=$(selectable | sed -n "${t}p") ;; esac
@@ -106,11 +126,48 @@ menu() {
   done
 }
 
-install_component() {
+fn() { echo "$1_$2" | tr - _; }
+
+# Runs configure_NAME from components/NAME.sh when there is one (config after install)
+configure() {
+  [ -f "$ROOT/components/$1.sh" ] || return 0
   # shellcheck source=/dev/null
   . "$ROOT/components/$1.sh"
-  "install_$1"
-  state_add "$(printf 'component\t%s' "$1")"
+  if command -v "$(fn configure "$1")" >/dev/null 2>&1; then "$(fn configure "$1")"; fi
+}
+
+# A catalog tool or a component; a failure is recorded in "skipped", not fatal
+install_component() {
+  for d in $(meta "$1" DEPENDS); do
+    installed "$d" || { skipped="$skipped$(printf '\n  %s: needs %s' "$1" "$d")"; return 0; }
+  done
+  if cat_load "$1"; then
+    set -- "$1" install_tool
+  else
+    # shellcheck source=/dev/null
+    . "$ROOT/components/$1.sh"
+    set -- "$1" "$(fn install "$1")"
+  fi
+  if "$2" "$1"; then
+    state_add "$(printf 'component\t%s' "$1")"
+    configure "$1"
+  else
+    skipped="$skipped$(printf '\n  %s: %s' "$1" "$SKIP_REASON")"
+  fi
+}
+
+# ~/.zsh_plugins_post.zsh from profile/zsh_plugins_post.txt: a "# component:X" line
+# only when X is installed (antidote.sh is sourced by then, as a base component)
+post_bundle() {
+  list=$(mktemp)
+  while IFS= read -r l; do
+    case "$l" in
+      *'# component:'*) installed "${l##*# component:}" || continue; l=${l%% #*} ;;
+    esac
+    printf '%s\n' "$l"
+  done < "$ROOT/profile/zsh_plugins_post.txt" > "$list"
+  antidote_bundle "$list" "$HOME/.zsh_plugins_post.zsh"
+  rm -f "$list"
 }
 
 cmd_install() {
@@ -143,11 +200,20 @@ cmd_install() {
     resolve
   fi
 
-  for n in $BASE $sel; do install_component "$n"; done
+  # Base first and fatal on error; then what has no DEPENDS, so dependencies come first
+  # ponytail: one level of DEPENDS; a dependency with its own DEPENDS needs a real sort
+  for n in $BASE; do
+    # shellcheck source=/dev/null
+    . "$ROOT/components/$n.sh"
+    "install_$n"
+    state_add "$(printf 'component\t%s' "$n")"
+  done
+  skipped=
+  for n in $sel; do [ -z "$(meta "$n" DEPENDS)" ] && install_component "$n"; done
+  for n in $sel; do [ -n "$(meta "$n" DEPENDS)" ] && install_component "$n"; done
+  post_bundle
   link_file "$HOME/.zshrc" "$ROOT/profile/.zshrc"
-  if in_list starship "$sel"; then
-    link_file "$HOME/.config/starship.toml" "$ROOT/profile/starship.toml"
-  fi
+  [ -z "$skipped" ] || log "skipped:$skipped"
   log "done"
 }
 

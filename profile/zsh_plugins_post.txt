@@ -1,0 +1,10 @@
+# zsh plugins loaded after compinit, by antidote, in this order. The installer turns
+# this list into ~/.zsh_plugins_post.zsh, keeping a "# component:X" line only when the
+# component X is installed; rerun the installer after changing it.
+
+# Before the plugins that wrap widgets (its README)
+Aloxaf/fzf-tab # component:fzf-tab
+zsh-users/zsh-autosuggestions
+zsh-users/zsh-syntax-highlighting
+# After zsh-syntax-highlighting (its README)
+zsh-users/zsh-history-substring-search # component:history-substring-search

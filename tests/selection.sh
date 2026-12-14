@@ -11,22 +11,24 @@ SRC="${SERVER_SHELL_SRC:-/src}"
 . "$SRC/tests/helpers.sh"
 
 CLI="$SRC/bin/server-shell"
-NOSTAR=$(path_without starship sudo)
+# The image installs the "server" profile as root: hide starship and tmux from nosudo
+NOSTAR=$(path_without starship sudo tmux)
+NOCURL=$(path_without starship sudo curl fzf)
+
+# Menu order, as the CLI lists it: catalog tools plus components that declare PROFILES
+menu_names() {
+  { grep -v '^#' "$SRC/catalog.txt" | grep . | cut -d'|' -f1
+    grep -l '^PROFILES=' "$SRC"/components/*.sh | sed 's#.*/##; s#\.sh$##'; } | LC_ALL=C sort
+}
+num_of() { menu_names | grep -nxF "$1" | cut -d: -f1; }
+STAR=$(num_of starship)
+LAST=$(menu_names | wc -l)
+BAD=$((LAST + 1))
 
 state_has() { grep -qxF "$(printf 'component\t%s' "$1")" "$h/.local/state/server-shell/state"; }
 state_lacks() { ! state_has "$1"; }
 no_dup_state() { [ -z "$(sort "$h/.local/state/server-shell/state" | uniq -d)" ]; }
 not_installed() { [ ! -e "$h/.zshrc" ] && [ ! -e "$h/.local/state/server-shell/state" ]; }
-
-# HOME with the image's antidote clone, so installs do not hit the network for it
-seeded_home() {
-  d=$(mktemp -d)
-  mkdir -p "$d/.local/share"
-  cp -R /root/.local/share/antidote "$d/.local/share/"
-  [ -d /root/.cache/antidote ] && mkdir -p "$d/.cache" && cp -R /root/.cache/antidote "$d/.cache/"
-  chown -R "$1" "$d"
-  echo "$d"
-}
 
 # tty_run USER HOME INPUT CMD: CMD (HOME set, nosudo without starship/sudo) in a pty fed INPUT
 tty_run() {
@@ -79,6 +81,12 @@ out=$(HOME=$h sh "$CLI" install --profile 2>&1); rc=$?
 check "--profile without a value: shows usage" out_has usage
 check "--profile without a value: exit != 0" exited_nonzero
 
+h=$(mktemp -d)
+out=$(HOME=$h sh "$CLI" install --profile server --without fzf 2>&1); rc=$?
+check "--without fzf with fzf-tab selected: exit != 0" exited_nonzero
+check "--without fzf with fzf-tab selected: names both" eval 'out_has "fzf-tab" && out_has "fzf\b"'
+check "--without fzf with fzf-tab selected: changes nothing" empty_dir "$h"
+
 # --- state and profiles (root: starship from the image build) ------------------
 
 h=$(seeded_home root)
@@ -102,6 +110,36 @@ h=$(seeded_home root)
 out=$(HOME=$h sh "$CLI" install --profile server 2>&1); rc=$?
 check "--profile server: exit 0" [ "$rc" -eq 0 ]
 check "--profile server: starship in the state" state_has starship
+
+h=$(seeded_home root)
+out=$(HOME=$h sh "$CLI" install --with jq 2>&1); rc=$?
+check "--with jq (catalog tool): exit 0" [ "$rc" -eq 0 ]
+check "--with jq (catalog tool): in the state" state_has jq
+
+h=$(seeded_home root)
+out=$(HOME=$h sh "$CLI" install --with fzf-tab 2>&1); rc=$?
+check "--with fzf-tab: exit 0" [ "$rc" -eq 0 ]
+fzf_first() {
+  f=$(grep -nxF "$(printf 'component\tfzf')" "$h/.local/state/server-shell/state" | cut -d: -f1)
+  t=$(grep -nxF "$(printf 'component\tfzf-tab')" "$h/.local/state/server-shell/state" | cut -d: -f1)
+  [ -n "$f" ] && [ -n "$t" ] && [ "$f" -lt "$t" ]
+}
+check "--with fzf-tab: fzf installed before fzf-tab" fzf_first
+
+# --- skipped components (nosudo) ------------------------------------------------
+
+h=$(seeded_home nosudo)
+out=$(as_nosudo "$h" "PATH='$NOSTAR' sh '$CLI' install --with tmux" 2>&1); rc=$?
+check "nosudo --with tmux: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "nosudo --with tmux: listed as skipped" eval 'printf "%s\n" "$out" | grep -A20 "skipped:" | grep -q tmux'
+check "nosudo --with tmux: not in the state" state_lacks tmux
+
+h=$(seeded_home nosudo)
+out=$(as_nosudo "$h" "PATH='$NOCURL' sh '$CLI' install --with fzf-tab" 2>&1); rc=$?
+check "no curl, --with fzf-tab: exit 0" [ "$rc" -eq 0 ]
+check "no curl, --with fzf-tab: fzf-tab skipped, needs fzf" out_has "fzf-tab: needs fzf"
+check "no curl, --with fzf-tab: neither in the state" eval 'state_lacks fzf && state_lacks fzf-tab'
 
 # --- excluding starship (nosudo, no starship on the PATH) ----------------------
 
@@ -146,7 +184,7 @@ check "terminal with --profile: no menu" sh -c '! printf "%s" "$1" | grep -qi pr
 
 # Enter (minimal), toggle 1 (starship) off, Enter; then "n" to the chsh question
 h=$(seeded_home nosudo)
-out=$(tty_run nosudo "$h" '\n1\n\nn\n' "sh $CLI install" 2>&1); rc=$?
+out=$(tty_run nosudo "$h" "\\n$STAR\\n\\nn\\n" "sh $CLI install" 2>&1); rc=$?
 check "menu, starship off: exit 0" [ "$rc" -eq 0 ]
 [ "$rc" -eq 0 ] || printf '%s\n' "$out"
 check "menu, starship off: no starship binary" [ ! -e "$h/.local/bin/starship" ]
@@ -160,11 +198,22 @@ check "menu, then end of input: exit != 0" exited_nonzero
 check "menu, then end of input: nothing installed" not_installed
 
 h=$(seeded_home nosudo)
-out=$(tty_run nosudo "$h" '\n7 99999999999999999999\n' "sh $CLI install" 2>&1); rc=$?
-check "menu, number 7: warning" out_has "invalid number: 7"
-check "menu, number 7: list shown again unchanged" [ "$(printf '%s' "$out" | grep -c '1) \[x\] starship')" -eq 2 ]
+out=$(tty_run nosudo "$h" "\\n$BAD 99999999999999999999\\n" "sh $CLI install" 2>&1); rc=$?
+check "menu, number after the last: warning" out_has "invalid number: $BAD"
+check "menu, number after the last: list shown again unchanged" [ "$(printf '%s' "$out" | grep -c "$STAR) \\[x\\] starship")" -eq 2 ]
+check "menu: catalog tools listed" out_has ripgrep
 check "menu, huge number: only the warning, no shell error" sh -c '! printf "%s" "$1" | grep -qi "out of range\|illegal number\|integer"' _ "$out"
-check "menu, number 7 then end of input: nothing installed" not_installed
+check "menu, number after the last then end of input: nothing installed" not_installed
+
+# Profile 3 (dev): lazygit ticked, optional dust not; then end of input
+h=$(seeded_home nosudo)
+out=$(tty_run nosudo "$h" '3\n' "sh $CLI install" 2>&1); rc=$?
+check "menu, dev: lazygit ticked" out_has "$(num_of lazygit)) \[x\] lazygit"
+check "menu, dev: optional dust not ticked" out_has "$(num_of dust)) \[ \] dust"
+h=$(seeded_home nosudo)
+out=$(tty_run nosudo "$h" '2\n' "sh $CLI install" 2>&1); rc=$?
+check "menu, server: lazygit not ticked" out_has "$(num_of lazygit)) \[ \] lazygit"
+check "menu, server: fzf-tab ticked" out_has "$(num_of fzf-tab)) \[x\] fzf-tab"
 
 h=$(seeded_home nosudo)
 out=$(tty_run nosudo "$h" '' "sh $CLI install" 2>&1); rc=$?
@@ -173,7 +222,7 @@ check "menu, no input at all: nothing installed" not_installed
 
 # starship already installed in this HOME: shown as installed and cannot be unticked
 h=$installed_home
-out=$(tty_run root "$h" '\n1\n\nn\n' "sh $CLI install" 2>&1); rc=$?
+out=$(tty_run root "$h" "\\n$STAR\\n\\nn\\n" "sh $CLI install" 2>&1); rc=$?
 check "menu, installed component: marked installed" out_has "(installed)"
 check "menu, installed component: points to uninstall" out_has uninstall
 check "menu, installed component: still in the state" state_has starship

@@ -8,14 +8,19 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 
 - `tools/install.sh`: só o bootstrap, corre via `sh -c "$(curl -fsSL …/tools/install.sh)"`. Clona o repo (`SERVER_SHELL_REPO`) para `~/.local/share/server-shell`, ou faz `git pull --ff-only` se já existir, e corre `bin/server-shell install`, passando-lhe os argumentos (`curl … | sh -s -- --profile server`).
 - `bin/server-shell`: CLI; por agora só tem `install`, com seleção de componentes (`--profile`, `--with`, `--without`, `--yes`, as env vars `SERVER_SHELL_*` equivalentes, ou o menu via `/dev/tty`). zsh e antidote são base (lista `BASE`), sempre instalados.
-- `lib/common.sh`: funções partilhadas (`log`, `die`, deteção da distro, apt com/sem privilégios, ficheiro de estado, `link_file` com backup).
-- `components/`: um ficheiro por peça (`zsh.sh`, `antidote.sh`, `starship.sh`), cada um com a sua função `install_*`. Um componente selecionável declara no topo `PROFILES="…"` e `DESCRIPTION="…"` (uma linha cada, lidas com `sed` sem fazer `source`); sem `PROFILES` não aparece na seleção.
+- `lib/common.sh`: funções partilhadas (`log`, `die`, deteção da distro, apt com/sem privilégios, ficheiro de estado, `link_file` com backup, `sha256_of`).
+- `catalog.txt`: catálogo de ferramentas, uma por linha, 13 campos separados por `|` (nome, comando, perfis, apt, versão mínima, brew, versão, URL com `{version}`/`{arch}`, nomes das arquiteturas, binário no arquivo, sha256 x86_64/aarch64, descrição). Cada linha é um componente selecionável; perfis vazios = opcional.
+- `lib/catalog.sh`: lê o catálogo e instala uma ferramenta (`install_tool`): já presente com versão ≥ mínima, brew, apt ≥ mínima, ou release com sha256 em `~/.local/bin`. Quando não consegue devolve 1 com `SKIP_REASON` e o CLI lista-a em `skipped:` (exit 0).
+- `tools/pin <nome> <versão>`: manutenção; descarrega as duas arquiteturas e imprime a linha do catálogo com os sha256 (nunca escreve no catálogo).
+- `components/`: peças que não são só um binário. `zsh.sh` e `antidote.sh` (base, com `install_*`); `fzf-tab.sh` e `history-substring-search.sh` (plugins, só metadados) declaram no topo `PROFILES="…"`, `DESCRIPTION="…"` e, se precisarem, `DEPENDS="…"` (uma linha cada, lidas com `sed` sem `source`). `starship.sh`, `tmux.sh` e `delta.sh` só têm `configure_*`, corrido depois de a ferramenta do catálogo ficar instalada. Nomes com `-` usam `_` na função (`install_fzf_tab`).
 - `profile/.zshrc`: config zsh (plugins via bundle estático, locale, PATH, `~/.env`, aliases `us-*`, `instructor`, `rename-master`, `~/.zshrc.local` no fim). O `~/.zshrc` é um symlink para este ficheiro no clone.
-- `profile/zsh_plugins.txt`: lista de plugins do antidote (incluindo `lib/` e os plugins `git`/`docker` do oh-my-zsh, sem o framework). O instalador gera dela o `~/.zsh_plugins.zsh`.
+- `profile/zsh_plugins.txt`: plugins carregados antes do `compinit` (completions, `lib/` e os plugins `git`/`docker` do oh-my-zsh, sem o framework). O instalador gera dela o `~/.zsh_plugins.zsh`.
+- `profile/zsh_plugins_post.txt`: plugins carregados depois do `compinit`, por esta ordem (fzf-tab, autosuggestions, syntax-highlighting, history-substring-search). Uma linha `# component:X` só entra no `~/.zsh_plugins_post.zsh` se o componente X estiver instalado.
+- `profile/tmux.conf` (ligado em `~/.tmux.conf`, clipboard por OSC52) e `profile/delta.gitconfig` (incluído por `include.path` no `~/.gitconfig`, a única linha que o instalador escreve lá).
 - `profile/starship.toml`: prompt `[user@host] dir (branch *) $`, só ASCII. Ligado em `~/.config/starship.toml`.
-- `Dockerfile`: imagem de teste (`ARG BASE`, por defeito `debian:13-slim`). O stage `base` não tem zsh e transforma a working tree num repo git em `/src`; o stage `nosudo` tem zsh instalado pelo "admin"; o stage final instala como root.
+- `Dockerfile`: imagem de teste (`ARG BASE`, por defeito `debian:13-slim`). O stage `base` não tem zsh e transforma a working tree num repo git em `/src`; o stage `nosudo` tem zsh, `unzip` e `bzip2` instalados pelo "admin"; o stage final instala o perfil `server` como root.
 - `tests/macos.sh`: instalação completa + 2.ª corrida no macOS, numa HOME descartável; corre num Mac ou no job `macos` do CI, nunca em Docker.
-- `tests/bootstrap.sh`, `tests/profile.sh`, `tests/idempotence.sh`, `tests/selection.sh`: cenários do instalador, comportamento do shell instalado, instalação completa + 2.ª corrida idempotente, e seleção (flags, env vars, menu num pty via `script`). Helpers partilhados em `tests/helpers.sh`.
+- `tests/bootstrap.sh`, `tests/profile.sh`, `tests/idempotence.sh`, `tests/selection.sh`, `tests/catalog.sh`: cenários do instalador, comportamento do shell instalado, instalação completa do perfil `server` + 2.ª corrida idempotente, seleção (flags, env vars, menu num pty via `script`), e catálogo (pin, formato, origem de cada ferramenta, saltados, tmux/delta). Helpers partilhados em `tests/helpers.sh`.
 - `.github/workflows/ci.yml`: shellcheck e matriz Debian 13 / Ubuntu 24.04 / Ubuntu 26.04 em cada push e PR.
 - `package.json`: só tem scripts `docker:*`, sem dependências.
 
@@ -25,7 +30,8 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 - Tem de ser **idempotente**: correr duas vezes não pode duplicar plugins nem criar backups novos, nem perder a config do utilizador (faz backup antes de substituir um ficheiro).
 - Deve funcionar sem `sudo`/root e em imagens mínimas Debian/Ubuntu (`-slim`); o Alpine está fora de âmbito. Sem privilégios não chama o apt: se faltar o `zsh`, falha e pede a um administrador para o instalar.
 - No macOS usa só o Homebrew (nunca `sudo`, nunca como root) e o `/bin/zsh` do sistema. Sem brew falha e aponta para https://brew.sh: o instalador nunca instala o Homebrew. O SO decide-se num só sítio (`OS_ID` do `detect_os`); os componentes ramificam com `[ "$OS_ID" = macos ]`.
-- Nunca corre scripts remotos (`curl | sh`): versões fixadas (`ANTIDOTE_VERSION`, `STARSHIP_VERSION` + sha256) nos componentes.
+- Nunca corre scripts remotos (`curl | sh`): versões fixadas (`ANTIDOTE_VERSION` no componente; versão + sha256 de cada ferramenta no `catalog.txt`, atualizados com `tools/pin`).
+- Um componente que não se instala (sem privilégios e sem release, download ou checksum falhados) é saltado e listado no fim, nunca aborta o resto; só a base (zsh, antidote) e erros do próprio instalador usam `die`.
 - A origem do código é a variável `SERVER_SHELL_REPO` em `tools/install.sh` (por defeito o fork no GitHub). Não espalhes URLs do repo por outros sítios. As mudanças só chegam aos servidores depois do push para `master`.
 - Nunca pôr segredos no repo: valores específicos de cada servidor vão para `~/.env` e mudanças locais ao shell para `~/.zshrc.local` (ambos carregados pelo `.zshrc`, nenhum no git).
 - O prompt tem de continuar legível em terminais sem cores e sem fontes com emoji.
@@ -35,8 +41,8 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 Corre antes de dares uma mudança por concluída:
 
 ```sh
-for f in tools/install.sh bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done   # sintaxe POSIX
-shellcheck -s sh -x tools/install.sh bin/server-shell lib/common.sh components/*.sh tests/*.sh   # bloqueante no CI
+for f in tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done   # sintaxe POSIX
+shellcheck -s sh -x tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh   # bloqueante no CI (0.9.0, ver koalaman/shellcheck:v0.9.0)
 zsh -n profile/.zshrc                                   # sintaxe zsh
 docker build . -t server-shell:test                     # BASE=debian:13-slim por defeito; --build-arg BASE=ubuntu:24.04 (ou 26.04)
 docker build --target nosudo . -t server-shell:nosudo   # mesma BASE, para a instalação sem sudo
@@ -46,9 +52,10 @@ docker run --rm --user nosudo --entrypoint sh server-shell:nosudo /src/tests/ide
 docker run --rm --entrypoint sh server-shell:test /src/tests/bootstrap.sh                       # cenários do instalador
 docker run --rm --entrypoint sh server-shell:test /src/tests/profile.sh                         # plugins, prompt, locale, overrides
 docker run --rm --entrypoint sh server-shell:test /src/tests/selection.sh                       # perfis, flags, env vars, menu
+docker run --rm --entrypoint sh server-shell:nosudo /src/tests/catalog.sh                       # catálogo, como root numa imagem sem instalação
 docker run --rm --network none --entrypoint sh server-shell:test -c 'err=$(zsh -i -c exit 2>&1 >/dev/null) && test -z "$err"'   # arranque offline e sem stderr
 docker run --rm -it server-shell:test                   # shell interativo para inspecionar
-sh tests/macos.sh                                       # só num Mac com Homebrew: HOME descartável, pode fazer brew install starship
+sh tests/macos.sh                                       # só num Mac com Homebrew: HOME descartável, faz brew install das ferramentas do perfil server
 ```
 
 O `Dockerfile` faz commit da working tree (alterações por commitar incluídas) num repo em `/src` e instala com `SERVER_SHELL_REPO=/src`, por isso testa a working tree e não o que está no GitHub. O CI (`.github/workflows/ci.yml`) corre estes mesmos comandos nas três distros, e o `tests/macos.sh` num runner `macos-latest`.

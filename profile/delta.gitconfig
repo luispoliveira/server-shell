@@ -1,0 +1,9 @@
+# delta as git's pager, from server-shell (profile/delta.gitconfig, included from
+# ~/.gitconfig). Settings written in ~/.gitconfig after the include win.
+[core]
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+	line-numbers = true

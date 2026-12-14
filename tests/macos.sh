@@ -2,8 +2,8 @@
 # macOS install (spec: install-validation, "Instalação no macOS"). Runs on a Mac or the
 # macos-latest CI runner, never in Docker, as a normal user with Homebrew:
 #   sh tests/macos.sh
-# Installs into a throwaway HOME, so your own ~/.zshrc is never touched; it may
-# "brew install starship" on the machine. --yes so no question waits for a terminal.
+# Installs the "server" profile into a throwaway HOME, so your own ~/.zshrc is never
+# touched; the tools stay brew-installed on the machine. --yes so no question waits.
 set -u
 
 SRC=$(cd "$(dirname "$0")/.." && pwd)
@@ -30,14 +30,17 @@ CLONE="$HOME/.local/share/server-shell"
 STATE="$HOME/.local/state/server-shell/state"
 
 install() {
-  SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes || fail "install run exited $?"
+  SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes --profile server || fail "install run exited $?"
 }
 
 check_install() {
   [ -f "$HOME/.local/share/antidote/antidote.zsh" ] || fail "antidote missing"
   [ -s "$HOME/.zsh_plugins.zsh" ] || fail "static plugin bundle missing"
   brew list --formula starship >/dev/null 2>&1 || fail "starship is not installed by Homebrew"
-  [ ! -e "$HOME/.local/bin/starship" ] || fail "starship written to $HOME/.local/bin on macOS"
+  [ ! -e "$HOME/.local/bin" ] || empty_dir "$HOME/.local/bin" || fail "tools written to $HOME/.local/bin on macOS"
+  for c in $(server_cmds "$SRC"); do command -v "$c" >/dev/null || fail "$c missing"; done
+  [ "$(readlink "$HOME/.tmux.conf")" = "$CLONE/profile/tmux.conf" ] || fail "$HOME/.tmux.conf is not the symlink to the clone"
+  [ -s "$HOME/.zsh_plugins_post.zsh" ] || fail "plugin bundle $HOME/.zsh_plugins_post.zsh missing"
   [ "$(readlink "$HOME/.zshrc")" = "$CLONE/profile/.zshrc" ] || fail "$HOME/.zshrc is not the symlink to the clone"
   [ "$(readlink "$HOME/.config/starship.toml")" = "$CLONE/profile/starship.toml" ] ||
     fail "$HOME/.config/starship.toml is not the symlink to the clone"
@@ -58,7 +61,7 @@ check_install
 [ "$had_zsh" = 1 ] || ! brew list --formula zsh >/dev/null 2>&1 || fail "the install added a Homebrew zsh"
 snapshot > "$TMP/before"
 # 2nd run from a shell whose PATH has no Homebrew: the installer finds brew by itself
-PATH=/usr/bin:/bin:/usr/sbin:/sbin SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes ||
+PATH=/usr/bin:/bin:/usr/sbin:/sbin SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes --profile server ||
   fail "install with Homebrew outside the PATH exited $?"
 check_install
 snapshot > "$TMP/after"

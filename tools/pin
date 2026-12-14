@@ -1,0 +1,29 @@
+#!/bin/sh
+# Maintenance: prints the catalog.txt entry of a tool pinned to a new version, with
+# the sha256 of both architectures. Downloads the releases; never edits catalog.txt.
+#   tools/pin fzf 0.76.0
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=lib/common.sh
+. "$ROOT/lib/common.sh"
+# shellcheck source=lib/catalog.sh
+. "$ROOT/lib/catalog.sh"
+
+[ $# -eq 2 ] || die "usage: tools/pin <tool> <version>"
+cat_load "$1" || die "unknown tool: $1"
+[ -n "$c_url" ] || die "$1 has no release to pin"
+c_version=$2
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+for a in x86_64 aarch64; do
+  url=$(subst "$c_url" "$a")
+  mkdir "$tmp/$a"
+  curl -fsSL -o "$tmp/$a.dl" "$url" || die "$a: download failed: $url"
+  unpack "$tmp/$a.dl" "$tmp/$a" || die "$a: $SKIP_REASON"
+  [ -f "$(release_bin "$tmp/$a" "$a")" ] || die "$a: $(subst "${c_bin:-$c_cmd}" "$a") is not in $url"
+  eval "c_sha_$a=\$(sha256_of \"\$tmp/\$a.dl\")"
+done
+printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$c_name" "$c_cmd" "$c_profiles" "$c_apt" \
+  "$c_min" "$c_brew" "$c_version" "$c_url" "$c_arches" "$c_bin" "$c_sha_x86_64" "$c_sha_aarch64" "$c_desc"

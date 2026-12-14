@@ -146,13 +146,19 @@ check "sh -s -- --without starship: no starship installed" [ ! -e "$nh/.local/bi
 
 # --- starship component ------------------------------------------------------
 
+# Wrong sha256 in a copy of the catalog: starship is skipped, the rest still installs
 nostar=$(path_without starship sudo)
 nh=$(nosudo_home)
-out=$(as_nosudo "$nh" "PATH='$nostar' sh -c '. $SRC/lib/common.sh; . $SRC/components/starship.sh
-  STARSHIP_SHA256_x86_64=0000; STARSHIP_SHA256_aarch64=0000; install_starship'" 2>&1); rc=$?
-check "starship wrong checksum: exit != 0" exited_nonzero
-check "starship wrong checksum: says the sha256 does not match" out_has sha256
+bad=$(mktemp -d)
+cp -R "$SRC/." "$bad"
+z=$(printf '0%.0s' $(seq 64))
+awk -F'|' -v OFS='|' -v z="$z" '$1 == "starship" { $11 = z; $12 = z } { print }' "$SRC/catalog.txt" > "$bad/catalog.txt"
+chmod -R a+rX "$bad"
+out=$(as_nosudo "$nh" "PATH='$nostar' sh '$bad/bin/server-shell' install" 2>&1); rc=$?
+check "starship wrong checksum: exit 0" [ "$rc" -eq 0 ]
+check "starship wrong checksum: skipped, says the sha256 does not match" out_has "starship: .*sha256"
 check "starship wrong checksum: no binary installed" [ ! -e "$nh/.local/bin/starship" ]
+check "starship wrong checksum: starship.toml not linked" [ ! -e "$nh/.config/starship.toml" ]
 
 # Root install from the image build: apt where the package exists, else the release
 # shellcheck source=/dev/null

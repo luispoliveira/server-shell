@@ -97,5 +97,10 @@ pkg_install() {
 
 # Homebrew install, quiet like apt; its output is shown only when it fails
 brew_install() {
-  out=$(brew install --quiet "$@" 2>&1) || { printf '%s\n' "$out" >&2; die "brew install $* failed"; }
+  out=$(brew install --quiet "$@" 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+}
+
+# sha256 of a file: sha256sum on Linux, shasum on macOS
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }

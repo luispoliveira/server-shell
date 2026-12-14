@@ -39,6 +39,24 @@ autoload -Uz compinit && compinit -d $ZSH_CACHE_DIR/zcompdump
 for _ss_c in $_ss_compdefs; do compdef ${=_ss_c}; done
 unset _ss_c _ss_compdefs
 
+# Tools, each only when installed; ll, la and lt only with eza (ls, cat, cd stay as they are).
+# fzf binds Tab too: before the plugins below, so fzf-tab keeps Tab. Its script sets
+# the zle option, which fails without a terminal (zsh -i -c): that message is dropped
+(( $+commands[fzf] )) && source <(fzf --zsh 2>/dev/null) 2>/dev/null
+# Plugins that need compinit first (fzf-tab, autosuggestions, syntax-highlighting,
+# history-substring-search): static bundle built from profile/zsh_plugins_post.txt
+[[ -r $HOME/.zsh_plugins_post.zsh ]] && source $HOME/.zsh_plugins_post.zsh
+if (( $+widgets[history-substring-search-up] )); then
+  bindkey '^[[A' history-substring-search-up
+  bindkey '^[[B' history-substring-search-down
+fi
+(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
+# After fzf so it gets Ctrl-R; Up stays with history-substring-search
+(( $+commands[atuin] )) && eval "$(atuin init zsh --disable-up-arrow)"
+if (( $+commands[eza] )); then
+  alias ll='eza -l' la='eza -la' lt='eza --tree --level=2'
+fi
+
 setopt inc_append_history share_history
 
 # Prompt: profile/starship.toml, linked to ~/.config/starship.toml

@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: for f in tools/install.sh bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done
-      - run: shellcheck -s sh -x tools/install.sh bin/server-shell lib/common.sh components/*.sh tests/*.sh
+      - run: for f in tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done
+      - run: shellcheck -s sh -x tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh
 
   install:
     needs: lint
@@ -35,6 +35,8 @@ jobs:
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/bootstrap.sh
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/profile.sh
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/selection.sh
+      - name: tool catalog (as root in the image with nothing installed)
+        run: docker run --rm --entrypoint sh server-shell:nosudo /src/tests/catalog.sh
       - name: zsh starts offline with empty stderr
         run: docker run --rm --network none --entrypoint sh server-shell:test -c 'err=$(zsh -i -c exit 2>&1 >/dev/null) && test -z "$err"'
 

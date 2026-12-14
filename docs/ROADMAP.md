@@ -120,10 +120,10 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 - [x] Flags `--profile`, `--with`, `--without`, `--yes` e as env vars equivalentes (a flag ganha à env var; uma corrida só acrescenta). zsh e antidote ficam base, fora da seleção, e o starship é o 1.º componente selecionável. _(change `component-selection`)_
 - [x] Menu interativo em POSIX `sh` via `/dev/tty`, em dois passos: perfil, depois lista numerada em que escreves os números a ligar/desligar. Não depende de `whiptail`/`dialog`, que não existem no macOS. _(change `component-selection`)_
-- [ ] Componentes CLI (fzf, rg, fd, bat, eza, zoxide, btop, jq), com a regra "apt se a versão chegar, senão release". Traz também o `DEPENDS` (a 1.ª dependência real é fzf-tab → fzf), que ficou fora da change `component-selection`.
-- [ ] Plugins fzf-tab e zsh-history-substring-search.
-- [ ] Componentes do perfil `server`: delta, ncdu, lnav, lazydocker. O tmux ganha a config OSC52.
-- [ ] Catálogo de componentes "Extra" e opcionais: atuin, lazygit, gh, mosh, dust, duf, yazi, yq, sd, tealdeer, xh, doggo, mtr, hyperfine, dive, trash-cli.
+- [x] Componentes CLI (fzf, rg, fd, bat, eza, zoxide, btop, jq) como linhas de um `catalog.txt` e não um ficheiro cada: brew no macOS, apt se houver privilégios e a versão chegar, senão release com sha256 fixado (`tools/pin` gera as linhas); o que não se instala é saltado e listado, sem abortar. Traz o `DEPENDS` (fzf-tab → fzf) e a integração no `.zshrc` só com nomes novos (`z`, `ll`, Ctrl-R). _(change `cli-catalog`)_
+- [x] Plugins fzf-tab e zsh-history-substring-search, num 2.º bundle carregado depois do `compinit` (com o autosuggestions e o syntax-highlighting, pela ordem que estes plugins exigem). _(change `cli-catalog`)_
+- [x] Componentes do perfil `server`: delta (ligado ao git por um `include.path` no `~/.gitconfig`), ncdu, lnav, lazydocker. O tmux ganha a config OSC52; sem `sudo` é saltado, porque não tem release estática. _(change `cli-catalog`)_
+- [x] Catálogo de componentes "Extra" e opcionais: atuin (sem sync configurado), lazygit (no perfil `dev`), gh (apt ou release, sem o repo apt oficial), mosh, dust, duf, yazi, yq (nunca do apt, que tem outro yq), sd, tealdeer, xh, doggo, mtr, hyperfine, dive, trash-cli. _(change `cli-catalog`)_
 - [x] Suporte a macOS com Homebrew (sem brew falha e aponta para brew.sh; nunca como root; zsh do sistema; starship pelo brew; `brew shellenv` no `.zshrc`) e job `macos-latest` no CI a correr o `tests/macos.sh`. Intel fica só na procura do brew, sem job próprio. _(change `macos`)_
 
 ### Fase 3: ciclo de vida (abr – mai 2027)

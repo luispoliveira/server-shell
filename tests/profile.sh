@@ -1,17 +1,13 @@
 #!/bin/sh
 # shellcheck disable=SC2016 # zsh code goes to zsh -c in single quotes on purpose
 # Behaviour of the installed shell (spec: shell-profile). Runs as root inside the
-# test image, after the install done by the image build:
+# test image, after the install of the "server" profile done by the image build:
 #   docker run --rm --entrypoint sh <img> /src/tests/profile.sh
 set -u
 
-FAILS=0
-ok() { echo "ok   - $1"; }
-nok() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
-check() {
-  name=$1; shift
-  if "$@"; then ok "$name"; else nok "$name"; fi
-}
+SRC="${SERVER_SHELL_SRC:-/src}"
+# shellcheck source=tests/helpers.sh
+. "$SRC/tests/helpers.sh"
 # zi CMD: runs CMD in an interactive zsh, stdout only
 zi() { zsh -i -c "$1" 2>/dev/null; }
 
@@ -29,6 +25,31 @@ check "clean startup: empty stderr" [ -z "$err" ]
 
 check "history: HISTFILE set and SAVEHIST > 0" [ "$(zi '[[ -n $HISTFILE ]] && (( SAVEHIST > 0 )) && echo yes')" = yes ]
 check "history: shared between sessions" [ "$(zi '[[ -o sharehistory && -o incappendhistory ]] && echo yes')" = yes ]
+
+# --- plugins after compinit and tools (server profile) ------------------------
+
+check "server: history-substring-search widget" [ "$(zi 'print ${+widgets[history-substring-search-up]}')" = 1 ]
+check "server: fzf-tab on Tab" sh -c 'zsh -i -c "bindkey \"^I\"" 2>/dev/null | grep -q fzf-tab-complete'
+# a function, or an alias in older zoxide (0.9.3 in Ubuntu 24.04)
+check "server: z from zoxide" [ "$(zi 'whence -w z')" != "z: none" ]
+check "server: ll uses eza" sh -c 'zsh -i -c "alias ll" 2>/dev/null | grep -q eza'
+check "server: Ctrl-R is the fzf history widget" sh -c 'zsh -i -c "bindkey \"^R\"" 2>/dev/null | grep -q fzf-history-widget'
+no_swap() { ! zi 'alias ls cat' | grep -q 'eza\|bat'; }
+check "server: ls and cat not swapped for eza or bat" no_swap
+
+# minimal profile in its own HOME, tools hidden from the PATH
+h=$(seeded_home root)
+HOME=$h sh "$SRC/bin/server-shell" install >/dev/null 2>&1
+NOTOOLS=$(path_without fzf zoxide atuin eza)
+zm() { HOME=$h PATH="$h/.local/bin:$NOTOOLS" zsh -i -c "$1" 2>/dev/null; }
+check "minimal: no history-substring-search" [ "$(zm 'print ${+widgets[history-substring-search-up]}')" = 0 ]
+check "minimal: no fzf-tab" sh -c '! HOME=$1 PATH=$2 zsh -i -c "bindkey \"^I\"" 2>/dev/null | grep -q fzf-tab' _ "$h" "$h/.local/bin:$NOTOOLS"
+check "minimal: gst still git status" [ "$(zm 'alias gst')" = "gst='git status'" ]
+check "tools absent: no z" [ "$(zm 'whence -w z')" = "z: none" ]
+check "tools absent: ll does not use eza" sh -c '! HOME=$1 PATH=$2 zsh -i -c "alias ll" 2>/dev/null | grep -q eza' _ "$h" "$h/.local/bin:$NOTOOLS"
+err=$(HOME=$h PATH="$h/.local/bin:$NOTOOLS" zsh -i -c exit 2>&1 >/dev/null)
+check "minimal, tools absent: empty stderr" [ -z "$err" ]
+[ -z "$err" ] || printf '%s\n' "$err"
 
 # --- prompt (starship) -------------------------------------------------------
 

@@ -18,16 +18,16 @@ RUN git -C /src init -q \
 # User without sudo, for the unprivileged install
 RUN useradd -m -s /bin/sh nosudo
 
-# Stage "nosudo": a server where an admin installed zsh and nothing else, for the
-# unprivileged install (docker run --user nosudo, test does the install)
+# Stage "nosudo": a server where an admin installed zsh (and unzip and bzip2, to unpack
+# releases) and nothing else, for the unprivileged install (docker run --user nosudo, test does the install)
 FROM base AS nosudo
 RUN apt-get update \
- && apt-get install -y --no-install-recommends zsh \
+ && apt-get install -y --no-install-recommends zsh unzip bzip2 \
  && rm -rf /var/lib/apt/lists/*
 
 # Default stage: installed as root
 FROM base
-RUN SERVER_SHELL_REPO=/src sh /src/tools/install.sh
+RUN SERVER_SHELL_REPO=/src sh /src/tools/install.sh --profile server
 
 WORKDIR /root
 ENTRYPOINT ["/bin/zsh"]
