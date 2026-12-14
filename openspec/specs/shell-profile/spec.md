@@ -1,0 +1,94 @@
+# shell-profile Specification
+
+## Purpose
+
+Define o comportamento do zsh depois da instalação: plugins, histórico, prompt, locale, PATH, overrides locais e os aliases e funções pessoais que o perfil mantém.
+
+## Requirements
+
+### Requirement: Plugins carregados
+O zsh interativo SHALL carregar, a partir do bundle estático do antidote, o `lib/` e os plugins `git` e `docker` do oh-my-zsh (sem o framework), mais `zsh-autosuggestions`, `zsh-syntax-highlighting` e `zsh-completions`.
+
+#### Scenario: Aliases git do oh-my-zsh
+- **WHEN** um zsh interativo arranca depois da instalação
+- **THEN** o alias `gst` existe e expande para `git status`
+
+#### Scenario: Sem oh-my-zsh como framework
+- **WHEN** um zsh interativo arranca
+- **THEN** o `oh-my-zsh.sh` não é carregado e a variável `ZSH` não aponta para `~/.oh-my-zsh`
+
+### Requirement: Arranque limpo
+Um zsh interativo SHALL arrancar e sair (`zsh -i -c exit`) com exit 0 e sem output no stderr.
+
+#### Scenario: Arranque numa imagem slim
+- **WHEN** se corre `zsh -i -c exit` numa imagem Debian/Ubuntu `-slim` sem o locale `en_US.UTF-8` gerado
+- **THEN** o exit é 0 e o stderr fica vazio
+
+### Requirement: Histórico persistente
+O histórico de comandos SHALL ser guardado em ficheiro e partilhado entre sessões abertas (`share_history`, `inc_append_history`).
+
+#### Scenario: Histórico em ficheiro e partilhado
+- **WHEN** um zsh interativo arranca com o perfil
+- **THEN** o `HISTFILE` está definido, o `SAVEHIST` é maior que 0 e as opções `share_history` e `inc_append_history` estão ligadas
+
+### Requirement: Prompt
+O prompt SHALL ter a forma `[user@host] dir (branch) $ `, só com carateres ASCII. `dir` é o último componente do diretório atual. `(branch)` só aparece dentro de um repositório git, seguido de ` *` quando há alterações por commitar. O `$` é sempre o mesmo, root ou não.
+
+#### Scenario: Fora de um repositório
+- **WHEN** o diretório atual é `/var/log`, fora de um repositório git, como utilizador `deploy` na máquina `web1`
+- **THEN** o prompt, sem códigos de cor, é `[deploy@web1] log $ `
+
+#### Scenario: Repositório com alterações
+- **WHEN** o diretório atual é um repositório no branch `main` com alterações por commitar
+- **THEN** o prompt, sem códigos de cor, contém `(main *)` antes do `$`
+
+#### Scenario: Só ASCII
+- **WHEN** o prompt é renderizado em qualquer estado (root, erro, repositório limpo ou com alterações)
+- **THEN** não contém carateres fora de ASCII
+
+### Requirement: Cores do prompt
+Quando o utilizador é root, o nome de utilizador SHALL aparecer a vermelho e bold, e, nos outros casos, a verde. Quando o último comando falhou, o `$` SHALL aparecer a vermelho. As cores SHALL ser códigos de cor do terminal, sem depender de fontes especiais.
+
+#### Scenario: Root
+- **WHEN** o prompt é renderizado como root
+- **THEN** o nome `root` vem com os códigos de vermelho e bold
+
+#### Scenario: Comando falhado
+- **WHEN** o último comando terminou com exit ≠ 0
+- **THEN** o `$` vem com o código de vermelho
+
+### Requirement: Locale
+O perfil SHALL exportar `LANG` e `LC_ALL` como `en_US.UTF-8` quando esse locale aparece em `locale -a`, e como `C.UTF-8` nos outros casos.
+
+#### Scenario: Locale en_US gerado
+- **WHEN** `locale -a` lista `en_US.utf8`
+- **THEN** `LC_ALL` é `en_US.UTF-8`
+
+#### Scenario: Locale en_US em falta
+- **WHEN** `locale -a` não lista `en_US.utf8`
+- **THEN** `LC_ALL` é `C.UTF-8`
+
+### Requirement: PATH
+O perfil SHALL pôr `~/.local/bin`, `~/bin` e `~/.yarn/bin` à frente do `PATH`.
+
+#### Scenario: starship em ~/.local/bin
+- **WHEN** o starship foi instalado em `~/.local/bin`
+- **THEN** o zsh interativo encontra-o sem configuração extra
+
+### Requirement: Overrides locais
+O perfil SHALL carregar `~/.env` se existir e, no fim de tudo, `~/.zshrc.local` se existir, para que este possa redefinir qualquer coisa do perfil.
+
+#### Scenario: Override de alias
+- **WHEN** o `~/.zshrc.local` define `alias gst='git status -sb'`
+- **THEN** no zsh interativo o `gst` expande para `git status -sb`
+
+#### Scenario: Sem ficheiros locais
+- **WHEN** nem `~/.env` nem `~/.zshrc.local` existem
+- **THEN** o zsh arranca sem erros
+
+### Requirement: Aliases e funções pessoais
+O perfil SHALL manter os aliases `us-main`, `us-master` e `us-develop`, e as funções `instructor` e `rename-master`, com o mesmo comportamento do perfil anterior. A função `instructor` SHALL pôr o prompt em `$ ` e desligar as autosuggestions. Com a variável `INSTRUCTOR` definida, o modo instrutor SHALL ficar ativo ao arrancar.
+
+#### Scenario: Modo instrutor por variável
+- **WHEN** um zsh interativo arranca com `INSTRUCTOR=1`
+- **THEN** o prompt é `$ ` e as autosuggestions estão desligadas
