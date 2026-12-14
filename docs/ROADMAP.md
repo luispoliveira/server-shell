@@ -1,0 +1,158 @@
+# Roadmap: server-shell 2026–2027
+
+Proposta de evolução do instalador. Hoje o instalador é fixo: instala sempre oh-my-zsh, dois plugins, `.zshrc` e o tema. O objetivo é passar a um instalador **modular**, em que escolhes o que é instalado, que corre em **Debian/Ubuntu e macOS** e que também sabe atualizar e desinstalar.
+
+## Decisões tomadas
+
+| Tema | Decisão |
+|------|---------|
+| Sistemas | Debian/Ubuntu (apt) e macOS (Homebrew). O Alpine sai do âmbito. |
+| Escolha | Menu interativo quando há terminal, e flags/env vars para Docker, cloud-init e scripts. |
+| Componentes | Shell + prompt, CLI modernas, dev runtimes, editor + tmux. |
+| Permissões | Usa `sudo` quando existe. Sem `sudo`, instala binários em `~/.local/bin`. |
+| Shell | zsh + **antidote** (plugins) + **starship** (prompt). O oh-my-zsh sai. |
+| Ciclo de vida | Install, update, uninstall e overrides locais por servidor. |
+| Testes | GitHub Actions: shellcheck, matriz Debian/Ubuntu em containers e runner macOS. |
+
+## Contexto 2026–2027
+
+O que mudou, ou vai mudar, e afeta o instalador:
+
+- **Distros suportadas.** As versões-alvo são Ubuntu 24.04 LTS, Ubuntu 26.04 LTS e Debian 13 (trixie).
+  - O Ubuntu 22.04 sai do suporte standard em abril de 2027, por isso fica em best-effort até lá.
+  - O Debian 12 já saiu do suporte regular, e o Debian 14 (forky) deve chegar em 2027.
+  - No macOS, as versões-alvo são as duas últimas, só com Homebrew. Isto cobre Apple Silicon (`/opt/homebrew`) e Intel (`/usr/local`).
+- **Pacotes do apt desatualizados.** Alguns pacotes do apt são antigos demais para o que queremos usar:
+  - O `fzf --zsh` precisa de fzf ≥ 0.48, mas o Ubuntu 24.04 tem a 0.44.
+  - Os plugins atuais de Neovim (LazyVim) pedem Neovim ≥ 0.11, mas o Ubuntu 24.04 tem a 0.9.
+  - O instalador tem de verificar a versão disponível e, se for antiga, descarregar o binário da release no GitHub.
+- **Nomes diferentes no Debian/Ubuntu.** O `bat` instala-se como `batcat` e o `fd` como `fdfind`. É preciso criar symlinks em `~/.local/bin`.
+- **Runtimes.**
+  - **Node:** o 20 já está em EOL; o 22 chega a EOL em abril de 2027; o 24 é LTS. O default deve ser o LTS mais recente, via mise.
+  - **PHP:** o 8.1 já está em EOL e o 8.2 deixa de ter correções de segurança no fim de 2026. Os defaults devem ser o 8.4/8.5.
+  - **Python:** o 3.10 chega a EOL em outubro de 2026.
+- **Locale.** O `.zshrc` atual força `LC_ALL=en_US.UTF-8`. Em imagens Debian/Ubuntu mínimas esse locale não está gerado e aparecem avisos de `setlocale`. A correção é usar `C.UTF-8` quando `en_US.UTF-8` não existir.
+- **`curl | sh`.** O stdin é o pipe do `curl`, por isso o menu tem de ler de `/dev/tty`. Além disso, todo o script deve ficar dentro de uma função `main` chamada na última linha, para que um download incompleto não execute metade do script.
+- **oh-my-zsh.** Para usar 3 plugins, carrega centenas de ficheiros. O antidote gera um bundle estático e o arranque fica bem mais rápido. O starship funciona igual em zsh e bash, em Linux e macOS.
+
+## Arquitetura proposta
+
+O instalador passa a ser um bootstrap pequeno. Faz clone do repo para `~/.local/share/server-shell` e corre a partir daí, o que deixa o `update` reduzido a `git pull` mais nova execução.
+
+```
+tools/install.sh          # bootstrap POSIX: verifica git/curl, clona/atualiza, chama bin/server-shell
+bin/server-shell          # CLI: install | update | uninstall | list | doctor
+lib/common.sh             # detetar SO/pkg manager, sudo, log, backup, link, estado
+components/<nome>.sh      # um ficheiro por componente: install / uninstall / is_installed
+profile/                  # zshrc, starship.toml, tmux.conf, nvim/ (ligados por symlink)
+```
+
+- **Componentes:** cada componente é um ficheiro com 3 funções, sem framework.
+  - A ordem e as dependências são uma linha `DEPENDS="zsh"` no topo do ficheiro.
+  - A instalação segue uma ordem fixa: pacote do sistema (apt/brew), depois binário de release se o pacote for antigo ou não existir, depois `~/.local/bin`.
+- **Estado:** a lista do que foi instalado e dos backups feitos fica em `~/.local/state/server-shell/`. É isso que o `uninstall` usa para remover e repor.
+- **Config:** os ficheiros de config são ligados por symlink a partir do clone, para que o `git pull` os atualize. Os overrides locais são `~/.zshrc.local` e `~/.env`, que o instalador carrega mas nunca escreve.
+
+### Interface
+
+```sh
+# interativo (menu com checkboxes via /dev/tty)
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/luispoliveira/server-shell/master/tools/install.sh)"
+
+# não interativo
+curl -fsSL …/install.sh | sh -s -- --profile server --yes
+curl -fsSL …/install.sh | sh -s -- --with starship,fzf,zoxide --without docker
+SERVER_SHELL_PROFILE=dev SERVER_SHELL_YES=1 sh install.sh        # para Dockerfile/cloud-init
+
+server-shell update            # git pull + reaplica o que está instalado
+server-shell uninstall [nome]  # tudo ou um componente; repõe backups
+server-shell list              # componentes, instalados ou não, e versão
+server-shell doctor            # verifica PATH, locale, versões mínimas, fontes
+```
+
+- **Sem TTY e sem flags:** aplica o perfil `minimal` sem perguntar.
+- **Precedência:** flags, depois env vars, depois o menu.
+
+### Perfis e componentes
+
+| Grupo | Componente | Debian/Ubuntu | macOS | minimal | server | dev |
+|-------|-----------|---------------|-------|:-:|:-:|:-:|
+| Shell | zsh (+ `chsh`) | apt | nativo | ✓ | ✓ | ✓ |
+| Shell | antidote + autosuggestions, syntax-highlighting, completions | git | git | ✓ | ✓ | ✓ |
+| Shell | starship (config portada do tema atual) | apt ≥ Debian 13, senão script oficial → `~/.local/bin` | brew | ✓ | ✓ | ✓ |
+| CLI | fzf | apt se ≥ 0.48, senão release | brew | | ✓ | ✓ |
+| CLI | ripgrep, fd, bat, jq | apt (+ symlinks `fd`/`bat`) | brew | | ✓ | ✓ |
+| CLI | eza, zoxide, btop | apt (24.04+/Debian 13), senão release | brew | | ✓ | ✓ |
+| Dev | mise + Node LTS, Python | repo apt do mise | brew | | | ✓ |
+| Dev | PHP 8.4/8.5 + composer | repo Sury (Debian) / PPA ondrej (Ubuntu) | brew | | | ✓ |
+| Dev | Docker Engine + compose plugin | repo oficial Docker | só CLI (o runtime fica de fora) | | | ✓ |
+| Editor | Neovim ≥ 0.11 + config mínima | release tarball | brew | | | ✓ |
+| Editor | tmux + config (com OSC52 para copiar para o clipboard local via SSH) | apt | brew | | ✓ | ✓ |
+| Shell | fzf-tab, zsh-history-substring-search | antidote | antidote | | ✓ | ✓ |
+| Shell | atuin (histórico pesquisável, sync opcional com servidor próprio) | release → `~/.local/bin` | brew | | opcional | opcional |
+| Git | delta (diffs com cores e lado a lado, ligado no `~/.gitconfig` via include) | apt (`git-delta`) | brew | | ✓ | ✓ |
+| Git | lazygit | apt se existir, senão release | brew | | opcional | ✓ |
+| Git | gh | repo apt oficial | brew | | | opcional |
+| Disco | ncdu | apt | brew | | ✓ | ✓ |
+| Logs | lnav | apt | brew | | ✓ | ✓ |
+| Containers | lazydocker | release | brew | | ✓ | ✓ |
+| Remoto | mosh | apt | brew | | opcional | opcional |
+| Extra | dust, duf, yazi, yq, sd, tealdeer, xh, doggo, mtr, hyperfine, dive, trash-cli | apt se existir, senão release | brew | | opcional | opcional |
+
+- **Aliases e funções do `.zshrc` atual:** `us-*`, `instructor`, `rename-master` e o indicador docker no prompt ficam iguais e passam para o perfil base.
+- **Opcional:** o componente não entra no perfil, mas aparece no menu e pode ser pedido com `--with`.
+- **Componentes "Extra":** são ferramentas avulsas sem config. Cada uma é uma linha num ficheiro de catálogo (nome, pacote apt, pacote brew, repo de release), não um ficheiro em `components/`.
+- **PHP via mise:** fica de fora, porque compila a partir do código-fonte e precisa de muitas dependências de build. Nos servidores, os pacotes do sistema são mais fiáveis.
+
+## Fases
+
+### Fase 1: base (dez 2026 – jan 2027)
+
+- [ ] O `install.sh` passa a ser bootstrap: `main()` no fim, `set -eu`, verificação de `git`/`curl` com uma mensagem clara.
+- [ ] Criar `lib/common.sh` com: deteção de SO e versão, `sudo` opcional, backup e symlink, ficheiro de estado.
+- [ ] Componentes zsh, antidote, starship. A config do starship reproduz o tema atual: `[user@host] dir (git) 🐳 $`, com user a vermelho quando é root.
+- [ ] Corrigir o locale com fallback para `C.UTF-8`.
+- [ ] Suportar `~/.zshrc.local`.
+- [ ] Trocar o `Dockerfile` para `debian:13-slim`. Juntar `docker/ubuntu.Dockerfile` (24.04 e 26.04) para testes locais.
+- [ ] Criar o CI: shellcheck e uma matriz de containers que corre o install duas vezes, para confirmar que é idempotente.
+
+### Fase 2: escolha (fev – mar 2027)
+
+- [ ] Flags `--profile`, `--with`, `--without`, `--yes` e as env vars equivalentes.
+- [ ] Menu interativo em POSIX `sh` via `/dev/tty`: lista numerada em que escreves os números a ligar/desligar. Não depende de `whiptail`/`dialog`, que não existem no macOS.
+- [ ] Componentes CLI (fzf, rg, fd, bat, eza, zoxide, btop, jq), com a regra "apt se a versão chegar, senão release".
+- [ ] Plugins fzf-tab e zsh-history-substring-search.
+- [ ] Componentes do perfil `server`: delta, ncdu, lnav, lazydocker. O tmux ganha a config OSC52.
+- [ ] Catálogo de componentes "Extra" e opcionais: atuin, lazygit, gh, mosh, dust, duf, yazi, yq, sd, tealdeer, xh, doggo, mtr, hyperfine, dive, trash-cli.
+- [ ] Adicionar o macOS ao CI (`macos-latest`), com Homebrew.
+
+### Fase 3: ciclo de vida (abr – mai 2027)
+
+- [ ] `server-shell update`, `uninstall [nome]`, `list` e `doctor`.
+- [ ] O uninstall repõe o `.zshrc` original e o shell anterior (`chsh`).
+- [ ] Migração a partir da instalação atual. Se encontrar `~/.oh-my-zsh` instalado por versões antigas, oferece-se para o remover e mantém um backup.
+
+### Fase 4: dev e editor (jun – set 2027)
+
+- [ ] mise com Node LTS e Python. As versões ficam num `profile/mise.toml` versionado e não no código.
+- [ ] PHP via Sury/ondrej e brew, e composer.
+- [ ] Docker Engine pelo repo oficial e adição do utilizador ao grupo `docker` (com aviso de que isso equivale a dar root).
+- [ ] Neovim ≥ 0.11 com uma config mínima própria (sem LazyVim por defeito) e tmux.
+
+### Fase 5: manutenção (out – dez 2027)
+
+- [ ] Adicionar o Debian 14 ao CI quando sair, e retirar o Ubuntu 22.04.
+- [ ] Rever os defaults de runtimes. O Node 22 chega a EOL em abril de 2027, por isso o default passa a ser o LTS seguinte.
+- [ ] Workflow agendado (mensal) que corre o install contra as imagens mais recentes e verifica se o apt já tem versões suficientes para deixar de descarregar releases.
+
+## Fora de âmbito
+
+- **Alpine, RHEL e outras distros:** a arquitetura por componentes permite acrescentá-las depois, com um backend `apk`/`dnf` em `lib/common.sh`.
+- **Hardening de servidor** (ssh, firewall, fail2ban): não é shell. Se for preciso, fica num repo à parte.
+- **Releases versionadas com checksum:** para já instala sempre do `master`. Reavaliar quando outras pessoas usarem o instalador.
+
+## Riscos
+
+- **Componentes atrás de `curl | sh`** (starship, repo do mise, Docker): cada um vem de uma fonte oficial com o URL fixado num único sítio. Nunca correm sem confirmação, a não ser com `--yes`.
+- **`chsh`:** pede a password ao utilizador e em containers não tem efeito. Com `--yes`, o instalador salta o `chsh` e avisa.
+- **Fontes:** o starship usa símbolos Nerd Font. Por defeito, a config fica limitada a símbolos ASCII/Unicode básicos, para cumprir a regra do `CLAUDE.md` de o prompt ser legível sem fontes especiais.
