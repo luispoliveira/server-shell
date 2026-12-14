@@ -18,7 +18,7 @@
 
 ## 4. CI e documentação
 
-- [ ] 4.1 Acrescentar ao `.github/workflows/ci.yml` o job `macos` (`macos-latest`, `needs: lint`) que corre o `tests/macos.sh`; verificar com o `shellcheck` e confirmar o job verde no 1.º push
+- [x] 4.1 Acrescentar ao `.github/workflows/ci.yml` o job `macos` (`macos-latest`, `needs: lint`) que corre o `tests/macos.sh`; verificar com o `shellcheck` e confirmar o job verde no 1.º push
 - [x] 4.2 Atualizar o `README.md` (macOS nos sistemas suportados, Homebrew obrigatório, sem root, zsh do sistema, starship pelo brew, `brew shellenv` no `.zshrc`) e o `CLAUDE.md` (Estrutura: `tests/macos.sh`; Regras: o macOS deixa de ser "Fase 2"; Validação: como correr o `tests/macos.sh` num Mac); verificar que os comandos documentados correm como estão escritos
 - [x] 4.3 Atualizar o `docs/ROADMAP.md` (marcar "Adicionar o macOS ao CI" com `_(change \`macos\`)_`) e correr toda a secção "Validação" do `CLAUDE.md` nas três distros, mais o `tests/macos.sh` num Mac
 
