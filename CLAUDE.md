@@ -53,6 +53,10 @@ O `Dockerfile` faz commit da working tree (alterações por commitar incluídas)
 
 Os commits seguem Conventional Commits em inglês (`feat:`, `fix:`, …), como no histórico. Branch principal: `master`.
 
+## README
+
+O `README.md` é o manual de quem instala (em inglês). Mantém-no atualizado no mesmo commit de qualquer mudança que altere o que o utilizador faz ou vê: o comando de instalação, os sistemas suportados, os requisitos (root, `sudo`, sem `sudo`), o que o instalador cria e onde, como atualizar, personalizar (`~/.zshrc.local`, `~/.env`) ou desinstalar, e as variáveis de ambiente (`SERVER_SHELL_REPO`, …). Quando uma fase do roadmap acrescenta comandos ou flags (ex. `update`, `--profile`, macOS), o README passa a documentá-los nessa change.
+
 ## Roadmap
 
 O plano está em `docs/ROADMAP.md`. Quando uma change fica implementada (todas as tasks feitas), atualiza o roadmap no mesmo commit ou no seguinte:
