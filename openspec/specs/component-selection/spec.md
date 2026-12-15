@@ -29,7 +29,7 @@ O instalador SHALL ter os perfis `minimal`, `server` e `dev`. Cada componente se
 - **THEN** termina com exit ≠ 0, antes de alterar ficheiros, com a mensagem de perfil desconhecido
 
 ### Requirement: Seleção por flags
-O `install` SHALL aceitar `--profile <nome>`, `--with <a,b>`, `--without <a,b>` e `--yes`. A seleção SHALL ser os componentes do perfil (por defeito `minimal`), mais os de `--with`, menos os de `--without`. `--with` e `--without` aceitam nomes separados por vírgulas (um valor vazio é uma lista vazia) e podem repetir-se. Uma opção desconhecida, ou sem valor, SHALL mostrar o uso e terminar com exit ≠ 0.
+O `install` SHALL aceitar `--profile <nome>`, `--with <a,b>`, `--without <a,b>` e `--yes`. A seleção SHALL ser os componentes do perfil (sem `--profile`, o do requisito Perfil por defeito), mais os de `--with`, menos os de `--without`. `--with` e `--without` aceitam nomes separados por vírgulas (um valor vazio é uma lista vazia) e podem repetir-se. Uma opção desconhecida, ou sem valor, SHALL mostrar o uso e terminar com exit ≠ 0.
 
 #### Scenario: Excluir um componente
 - **WHEN** se corre `server-shell install --without starship` numa máquina sem starship
@@ -59,15 +59,19 @@ As env vars `SERVER_SHELL_PROFILE`, `SERVER_SHELL_WITH`, `SERVER_SHELL_WITHOUT` 
 - **THEN** o starship é instalado
 
 ### Requirement: Escolha do modo
-O menu SHALL aparecer só quando há terminal (`/dev/tty` legível) e não foi dada nenhuma flag nem env var de seleção (`--profile`, `--with`, `--without`, `--yes` ou as env vars equivalentes). Sem terminal e sem flags/env vars, o instalador SHALL aplicar o perfil `minimal` sem perguntar.
+O menu SHALL aparecer só quando há terminal (`/dev/tty` legível) e não foi dada nenhuma flag nem env var de seleção (`--profile`, `--with`, `--without`, `--yes` ou as env vars equivalentes). Sem terminal e sem flags/env vars, o instalador SHALL aplicar o perfil `minimal` sem perguntar quando não há instalação registada. Quando há, SHALL só reaplicar os componentes instalados.
 
 #### Scenario: Sem terminal e sem opções
-- **WHEN** o `install` corre sem terminal e sem flags nem env vars
+- **WHEN** o `install` corre sem terminal e sem flags nem env vars, numa máquina sem instalação
 - **THEN** aplica o perfil `minimal` e não lê de `/dev/tty`
 
 #### Scenario: Terminal com flags
 - **WHEN** o `install` corre num terminal com `--profile server`
 - **THEN** o menu não aparece
+
+#### Scenario: Bootstrap repetido sem terminal
+- **WHEN** a instalação foi feita com `--without starship` e o bootstrap corre de novo sem terminal e sem opções
+- **THEN** o starship continua por instalar
 
 ### Requirement: Menu: perfil
 O menu SHALL ler e escrever em `/dev/tty` e correr antes de qualquer instalação. O 1.º passo SHALL pedir o perfil por número (`1` minimal, `2` server, `3` dev; Enter = `minimal`) e repetir a pergunta perante uma resposta inválida.
@@ -130,3 +134,10 @@ Um componente SHALL poder declarar os componentes de que depende. A seleção fi
 #### Scenario: Excluir uma dependência
 - **WHEN** se corre `server-shell install --profile server --without fzf`
 - **THEN** termina com exit ≠ 0, antes de alterar ficheiros, e a mensagem nomeia o `fzf` e o `fzf-tab`
+
+### Requirement: Perfil por defeito
+Sem `--profile`, o perfil SHALL ser o `minimal` quando não há instalação registada no estado. Quando há, SHALL ser nenhum: a corrida só acrescenta os componentes de `--with`.
+
+#### Scenario: --with sobre uma instalação sem starship
+- **WHEN** a instalação foi feita com `--without starship` e se corre `server-shell install --with dust`
+- **THEN** o dust é instalado e o starship não
