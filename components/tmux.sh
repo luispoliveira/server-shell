@@ -4,3 +4,5 @@
 configure_tmux() {
   link_file "$HOME/.tmux.conf" "$ROOT/profile/tmux.conf"
 }
+
+unconfigure_tmux() { restore "$HOME/.tmux.conf"; }

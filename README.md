@@ -33,9 +33,10 @@ What it does:
    - otherwise the GitHub release, at a pinned version and checked against a sha256 kept in this repo (`catalog.txt`), in `~/.local/bin`.
 
    A tool already on your `PATH` at a good enough version is left alone. A tool that cannot be installed (no root and no release, download failed) is skipped and listed at the end; the rest still installs.
-5. Links `~/.zshrc` to the file in the clone, and `~/.config/starship.toml` and `~/.tmux.conf` when starship and tmux are installed. An existing file is moved to a backup first (`~/.zshrc-<timestamp>`), and every backup, link and installed component is recorded in `~/.local/state/server-shell/state`.
+5. Links `~/.zshrc` to the file in the clone, `~/.local/bin/server-shell` to the CLI in the clone (for `update`, `uninstall`, `list` and `doctor`), and `~/.config/starship.toml` and `~/.tmux.conf` when starship and tmux are installed. An existing file is moved to a backup first (`~/.zshrc-<timestamp>`). Every backup, link, generated file and installed component (with where it came from: already there, apt, Homebrew or a release) is recorded in `~/.local/state/server-shell/state`, which is what `uninstall` undoes.
 6. With delta, adds one line to `~/.gitconfig`: an `include.path` to `profile/delta.gitconfig` in the clone, which makes delta git's pager. Nothing else in `~/.gitconfig` is touched, and a second run adds nothing.
 7. If your login shell is not zsh and you are at a terminal, asks whether to run `chsh`. Without a terminal (CI, `docker build`, cloud-init) or with `--yes`, it only prints the `chsh -s …` command.
+8. If `~/.oh-my-zsh` is there (from an old version of this installer), it is no longer used: at a terminal it asks whether to move it to `~/.oh-my-zsh-<timestamp>`, and with `--yes` it moves it without asking. Without a terminal and without `--yes` it is left as is, with a warning. `uninstall` puts it back.
 
 ### Choose what to install
 
@@ -61,14 +62,14 @@ curl -fsSL …/tools/install.sh | sh -s -- --without starship
 
 | Option | Env var | Meaning |
 |--------|---------|---------|
-| `--profile minimal\|server\|dev` | `SERVER_SHELL_PROFILE` | Start from this profile (default `minimal`). |
+| `--profile minimal\|server\|dev` | `SERVER_SHELL_PROFILE` | Start from this profile (default: `minimal` on the first install, none after). |
 | `--with a,b` | `SERVER_SHELL_WITH` | Add these components. |
 | `--without a,b` | `SERVER_SHELL_WITHOUT` | Leave these components out. |
 | `--yes` | `SERVER_SHELL_YES=1` | Ask nothing; `chsh` is skipped and its command printed. |
 
-A flag wins over its env var. With no terminal and no options, the `minimal` profile is installed.
+A flag wins over its env var. With no terminal and no options, the first install applies the `minimal` profile; on a machine already installed, a run without `--profile` adds nothing from a profile (only what `--with` names), so running the install command again never brings back a component you left out.
 
-A run only adds: a component that is already installed stays installed even if you leave it out (removing comes with `server-shell uninstall`, planned).
+A run only adds: a component that is already installed stays installed even if you leave it out. Remove it with `server-shell uninstall <name>`.
 
 ### On a server
 
@@ -90,7 +91,20 @@ docker run --rm -it server-shell
 
 ## Update
 
-Run the install command again. It pulls the latest `master`, rebuilds the plugin bundle and leaves everything else as it is (a second run creates no backups).
+```sh
+server-shell update
+```
+
+It pulls the latest `master` into the clone and reapplies what is installed, asking nothing: it rebuilds the plugin bundles, and reinstalls a tool that came from a release when its pinned version changed. It never adds tools (a tool a profile gained is installed with `server-shell install --with <name>`), never upgrades apt or Homebrew packages (that is `apt upgrade`/`brew upgrade`), never runs `chsh` and never moves `~/.oh-my-zsh`. If the clone has local changes, it stops and changes nothing.
+
+Running the install command again also works: it pulls and adds what you name, and creates no backups.
+
+## Check an install
+
+```sh
+server-shell list     # every component: installed or -, where it came from, version
+server-shell doctor   # broken links, missing tools, locale; exits 1 on a problem
+```
 
 ## Customize
 
@@ -121,17 +135,14 @@ SERVER_SHELL_REPO=$HOME/src/server-shell sh ~/src/server-shell/tools/install.sh
 
 ## Uninstall
 
-There is no `uninstall` command yet. By hand:
-
 ```sh
-rm ~/.zshrc ~/.config/starship.toml ~/.tmux.conf ~/.zsh_plugins.zsh ~/.zsh_plugins_post.zsh
-mv ~/.zshrc-<timestamp> ~/.zshrc        # restore your old config, if a backup exists
-git config --global --unset include.path "$HOME/.local/share/server-shell/profile/delta.gitconfig"
-rm -rf ~/.local/share/server-shell ~/.local/share/antidote ~/.cache/antidote \
-       ~/.cache/server-shell ~/.local/state/server-shell
-rm -f ~/.local/bin/starship ~/.local/bin/fzf …  # tools that came from a release
-brew uninstall starship fzf …            # macOS, the ones you do not use elsewhere
-chsh -s /bin/bash                        # if you switched your login shell
+server-shell uninstall fzf   # one component
+server-shell uninstall       # everything
 ```
+
+It removes only what the installer made: binaries it put in `~/.local/bin`, its links, the plugin bundles and caches, the antidote clone, and the delta `include.path` in `~/.gitconfig`. apt and Homebrew packages stay installed (you may use them elsewhere); the command that removes them is printed. A tool that was already there before is left alone.
+
+- **One component:** refused while another installed component needs it (uninstall fzf-tab before fzf). zsh and antidote are not removable on their own.
+- **Everything:** each file the installer replaced gets its oldest backup back (your original `~/.zshrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.oh-my-zsh`); newer backups stay where they are and are listed. A link you replaced with your own file is left as is. If the installer changed your login shell, it asks at a terminal whether to change it back (otherwise it prints the `chsh -s …` command). Last, it deletes the clone and `~/.local/state/server-shell`. `~/.env` and `~/.zshrc.local` are never touched.
 
 ## MIT License

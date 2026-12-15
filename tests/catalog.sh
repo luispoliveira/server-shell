@@ -107,6 +107,42 @@ check "old fzf 0.44 in /usr/bin: release >= 0.48 in ~/.local/bin" eval '[ -x "$h
 check "old fzf 0.44 in /usr/bin: left untouched" [ "$(cksum < /usr/bin/fzf)" = "$old" ]
 rm -f /usr/bin/fzf
 
+# Pinned version moves (offline, a fake tool whose --version never says its real version,
+# like the sd 1.1.0 release that says 1.0.0): a release-origin install follows the pin
+# recorded in the state; other origins are left alone (no package manager call either)
+for v in 1.2.3 1.3.0 1.4.0; do
+  mkdir -p "$TMP/vrel/v-$v"
+  printf '#!/bin/sh\necho "verbin 0.0.1 (%s)"\n' "$v" > "$TMP/vrel/v-$v/verbin"
+  chmod 755 "$TMP/vrel/v-$v/verbin"
+  tar -czf "$TMP/vrel/verbin-$v-any.tar.gz" -C "$TMP/vrel" "v-$v"
+done
+chmod -R a+rX "$TMP/vrel"
+R=$(repo_copy)
+pin_verbin() {
+  sha=$(sha256sum "$TMP/vrel/verbin-$1-any.tar.gz" | cut -d' ' -f1)
+  printf 'verbin|verbin||verbin||-|%s|file://%s/vrel/verbin-{version}-{arch}.tar.gz|any,any|v-{version}/verbin|%s|%s|test tool\n' \
+    "$1" "$TMP" "$sha" "$sha" > "$R/catalog.txt"
+}
+vst() { awk -F'\t' '$1 == "component" && $2 == "verbin" { print $3 " " $4 }' "$h/.local/state/server-shell/state"; }
+set_origin() {
+  awk -F'\t' -v OFS='\t' -v o="$1" '$1 == "component" && $2 == "verbin" { print $1, $2, o; next } { print }' \
+    "$h/.local/state/server-shell/state" > "$TMP/st" && cat "$TMP/st" > "$h/.local/state/server-shell/state"
+}
+verbin_is() { case "$("$h/.local/bin/verbin")" in *"($1)") return 0 ;; esac; return 1; }
+vcli() { as_nosudo "$h" "PATH=$TMP/aptstub:\$PATH sh $R/bin/server-shell install $*"; }
+h=$(seeded_home nosudo)
+pin_verbin 1.2.3; out=$(vcli --with verbin 2>&1)
+check "fake release 1.2.3: installed, state has release 1.2.3" eval 'verbin_is 1.2.3 && [ "$(vst)" = "release 1.2.3" ]'
+pin_verbin 1.3.0; out=$(vcli 2>&1)
+check "pin moves to 1.3.0: reinstalled, state has 1.3.0" eval 'verbin_is 1.3.0 && [ "$(vst)" = "release 1.3.0" ]'
+out=$(vcli 2>&1)
+check "pin unchanged, --version differs: not downloaded again" sh -c '! printf "%s" "$1" | grep -q "installing verbin"' _ "$out"
+set_origin apt; pin_verbin 1.4.0; out=$(vcli 2>&1)
+check "origin apt, pin moves: binary left as is" verbin_is 1.3.0
+check "origin apt, pin moves: no package manager call" [ ! -e "$h/apt-called" ]
+set_origin present; out=$(vcli 2>&1)
+check "origin present, pin moves: binary left as is" verbin_is 1.3.0
+
 R=$(repo_copy)
 zeros=$(printf '0%.0s' $(seq 64))
 awk -F'|' -v OFS='|' -v z="$zeros" '$1 == "ripgrep" { $11 = z; $12 = z } { print }' "$SRC/catalog.txt" > "$R/catalog.txt"

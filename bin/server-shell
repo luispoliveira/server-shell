@@ -1,8 +1,14 @@
 #!/bin/sh
-# server-shell CLI. Phase 2 has "install" with component selection; update/uninstall/list/doctor come in phase 3.
+# server-shell CLI: install (with component selection), update, uninstall, list, doctor.
 set -eu
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# The clone: follow the ~/.local/bin/server-shell symlink back to it
+self=$0
+while [ -L "$self" ]; do
+  l=$(readlink "$self")
+  case "$l" in /*) self=$l ;; *) self=$(dirname "$self")/$l ;; esac
+done
+ROOT=$(cd "$(dirname "$self")/.." && pwd)
 # shellcheck source=lib/common.sh
 . "$ROOT/lib/common.sh"
 # shellcheck source=lib/catalog.sh
@@ -15,6 +21,7 @@ PROFILE_NAMES="minimal server dev"
 usage() {
   cat >&2 <<'EOF'
 usage: server-shell install [--profile minimal|server|dev] [--with a,b] [--without a,b] [--yes]
+       server-shell update | uninstall [name] | list | doctor
   env: SERVER_SHELL_PROFILE, SERVER_SHELL_WITH, SERVER_SHELL_WITHOUT, SERVER_SHELL_YES=1
 EOF
   exit 2
@@ -38,14 +45,14 @@ selectable() {
 }
 
 in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
-installed() { [ -f "$STATE_FILE" ] && grep -qxF "$(printf 'component\t%s' "$1")" "$STATE_FILE"; }
 
 # Profile components, plus with, minus without, plus anything already installed (runs only add)
 resolve() {
   sel=
   for n in $(selectable); do
     if installed "$n" ||
-      { { in_list "$profile" "$(meta "$n" PROFILES)" || in_list "$n" "$with"; } && ! in_list "$n" "$without"; }; then
+      { { { [ -n "$profile" ] && in_list "$profile" "$(meta "$n" PROFILES)"; } || in_list "$n" "$with"; } &&
+        ! in_list "$n" "$without"; }; then
       sel="$sel $n"
     fi
   done
@@ -62,6 +69,7 @@ add_depends() {
 validate() {
   case "$profile" in
     minimal | server | dev) ;;
+    '') [ -z "${p_flag:-}" ] || die "unknown profile: '' (profiles: $PROFILE_NAMES)" ;;
     *) die "unknown profile: '$profile' (profiles: $PROFILE_NAMES)" ;;
   esac
   all=$(selectable | tr '\n' ' ')
@@ -115,7 +123,7 @@ menu() {
       if [ -z "$n" ]; then
         tty_say "server-shell: invalid number: $t"
       elif installed "$n"; then
-        tty_say "server-shell: $n is installed; remove it with: server-shell uninstall $n (phase 3)"
+        tty_say "server-shell: $n is installed; remove it with: server-shell uninstall $n"
       elif in_list "$n" "$sel"; then
         # shellcheck disable=SC2086
         sel=$(printf '%s\n' $sel | grep -vxF "$n" | tr '\n' ' ')
@@ -148,8 +156,10 @@ install_component() {
     . "$ROOT/components/$1.sh"
     set -- "$1" "$(fn install "$1")"
   fi
+  # plugins have nothing to remove: present; install_tool sets the tool's origin
+  ORIGIN=present VERSION=
   if "$2" "$1"; then
-    state_add "$(printf 'component\t%s' "$1")"
+    state_component "$1" "$ORIGIN" "$VERSION"
     configure "$1"
   else
     skipped="$skipped$(printf '\n  %s: %s' "$1" "$SKIP_REASON")"
@@ -170,14 +180,37 @@ post_bundle() {
   rm -f "$list"
 }
 
+# ~/.oh-my-zsh from an old install: moved to a backup (uninstall puts it back) when a
+# terminal says yes or with --yes; otherwise left, with a warning
+migrate_omz() {
+  d="$HOME/.oh-my-zsh"
+  [ -d "$d" ] || return 0
+  if [ "${SERVER_SHELL_YES:-}" = 1 ]; then
+    :
+  elif [ -z "${SERVER_SHELL_NO_TTY:-}" ] && (exec </dev/tty) 2>/dev/null; then
+    printf 'server-shell: ~/.oh-my-zsh is from an old install and no longer used; move it to a backup? [y/N] ' >/dev/tty
+    read -r answer </dev/tty || answer=
+    case "$answer" in y | Y) ;; *) return 0 ;; esac
+  else
+    log "$d is from an old install and no longer used; rerun in a terminal, or with --yes, to move it to a backup"
+    return 0
+  fi
+  bak=$(backup_name "$d")
+  mv "$d" "$bak"
+  state_add "$(printf 'backup\t%s\t%s' "$d" "$bak")"
+  log "moved ~/.oh-my-zsh to $bak"
+}
+
 cmd_install() {
-  profile='' with='' without='' yes='' given=''
+  profile='' with='' without='' yes='' given='' only=''
   while [ $# -gt 0 ]; do
     case "$1" in
       --profile) [ $# -ge 2 ] || usage; profile=$2 p_flag=1; shift 2 ;;
       --with) [ $# -ge 2 ] || usage; with="$with,$2" w_flag=1; shift 2 ;;
       --without) [ $# -ge 2 ] || usage; without="$without,$2" wo_flag=1; shift 2 ;;
       --yes) yes=1; shift ;;
+      # internal, for update: what is installed only, no menu, no profile
+      --installed-only) only=1; shift ;;
       *) usage ;;
     esac
   done
@@ -188,8 +221,12 @@ cmd_install() {
   [ "${SERVER_SHELL_YES:-}" = 1 ] && yes=1
   [ -n "${p_flag:-}${w_flag:-}${wo_flag:-}$profile$with$without$yes" ] && given=1
   with=$(echo "$with" | tr , ' ') without=$(echo "$without" | tr , ' ')
-  # An empty env var means unset; an empty --profile is an unknown profile (validate)
-  [ -z "${p_flag:-}" ] && profile=${profile:-minimal}
+  [ -z "$only" ] || { profile='' with='' without='' given=1; }
+  # An empty env var means unset; an empty --profile is an unknown profile (validate).
+  # Without one, minimal on the 1st install; on an existing one, no profile (runs only add)
+  if [ -z "${p_flag:-}" ] && [ -z "$profile" ] && ! grep -q '^component' "$STATE_FILE" 2>/dev/null; then
+    profile=minimal
+  fi
   [ -n "$yes" ] && export SERVER_SHELL_YES=1
 
   validate
@@ -205,19 +242,170 @@ cmd_install() {
   for n in $BASE; do
     # shellcheck source=/dev/null
     . "$ROOT/components/$n.sh"
+    ORIGIN=present
     "install_$n"
-    state_add "$(printf 'component\t%s' "$n")"
+    state_component "$n" "$ORIGIN"
   done
   skipped=
   for n in $sel; do [ -z "$(meta "$n" DEPENDS)" ] && install_component "$n"; done
   for n in $sel; do [ -n "$(meta "$n" DEPENDS)" ] && install_component "$n"; done
   post_bundle
+  migrate_omz
   link_file "$HOME/.zshrc" "$ROOT/profile/.zshrc"
+  link_file "$HOME/.local/bin/server-shell" "$ROOT/bin/server-shell"
   [ -z "$skipped" ] || log "skipped:$skipped"
   log "done"
 }
 
+# remove_component NAME: what the installer did for NAME, undone: a release binary is
+# deleted, apt/brew packages only collected in pkgs_apt/pkgs_brew (printed, never
+# removed), a present tool left alone; then its config and its state lines
+remove_component() {
+  if cat_load "$1"; then
+    case "$(component_origin "$1")" in
+      release) rm -f "$HOME/.local/bin/$c_cmd" ;;
+      apt) pkgs_apt="$pkgs_apt $c_apt" ;;
+      brew) pkgs_brew="$pkgs_brew $c_brew" ;;
+    esac
+    # the fd/bat name link of Debian
+    f="$HOME/.local/bin/$c_cmd"
+    if grep -qxF "$(printf 'file\t%s' "$f")" "$STATE_FILE"; then rm -f "$f"; state_drop file "$f"; fi
+  fi
+  if [ -f "$ROOT/components/$1.sh" ]; then
+    # shellcheck source=/dev/null
+    . "$ROOT/components/$1.sh"
+    if command -v "$(fn unconfigure "$1")" >/dev/null 2>&1; then "$(fn unconfigure "$1")"; fi
+  fi
+  state_drop component "$1"
+}
+
+# The commands that remove the collected apt/brew packages
+print_pkgs() {
+  if [ -n "$pkgs_apt" ]; then
+    if [ "$(id -u)" -eq 0 ]; then a=; else a='sudo '; fi
+    log "packages left installed; to remove them: ${a}apt-get remove$pkgs_apt"
+  fi
+  [ -z "$pkgs_brew" ] || log "packages left installed; to remove them: brew uninstall$pkgs_brew"
+}
+
+uninstall_one() {
+  all=$(selectable | tr '\n' ' ')
+  in_list "$1" "$all" || die "unknown component: $1 (selectable: $all)"
+  installed "$1" || die "$1 is not installed"
+  for m in $all; do
+    if installed "$m" && in_list "$1" "$(meta "$m" DEPENDS)"; then
+      die "$1 is needed by $m: uninstall $m first"
+    fi
+  done
+  remove_component "$1"
+  # shellcheck source=components/antidote.sh
+  . "$ROOT/components/antidote.sh"
+  post_bundle
+  print_pkgs
+  log "$1 uninstalled"
+}
+
+# Everything the state records, undone; the state and the clone go last
+uninstall_all() {
+  detect_os
+  # dependents first (they have DEPENDS), then the rest
+  for n in $(selectable); do installed "$n" && [ -n "$(meta "$n" DEPENDS)" ] && remove_component "$n"; done
+  for n in $(selectable); do installed "$n" && remove_component "$n"; done
+  # links and backups left: ~/.zshrc, the CLI, ~/.oh-my-zsh
+  awk -F'\t' '$1 == "link" || $1 == "backup" { print $2 }' "$STATE_FILE" | awk '!seen[$0]++' > "$STATE_FILE.dests"
+  while IFS= read -r d; do restore "$d"; done < "$STATE_FILE.dests"
+  rm -f "$STATE_FILE.dests"
+  # generated files; never outside $HOME, whatever the state says
+  awk -F'\t' '$1 == "file" { print $2 }' "$STATE_FILE" | while IFS= read -r f; do
+    case "$f" in
+      "$HOME"/?*) rm -rf "$f" ;;
+      *) log "warning: $f is outside $HOME; left as is" ;;
+    esac
+  done
+  prev=$(awk -F'\t' '$1 == "shell" { print $2; exit }' "$STATE_FILE")
+  if [ -n "$prev" ] && [ "$(login_shell)" != "$prev" ]; then
+    if [ -z "${SERVER_SHELL_NO_TTY:-}" ] && (exec </dev/tty) 2>/dev/null; then
+      printf 'server-shell: make %s your login shell again? [y/N] ' "$prev" >/dev/tty
+      read -r answer </dev/tty || answer=
+      case "$answer" in y | Y) chsh -s "$prev" ;; esac
+    else
+      log "login shell left as is (no terminal); to go back run: chsh -s $prev"
+    fi
+  fi
+  print_pkgs
+  rm -rf "$(dirname "$STATE_FILE")" "$HOME/.local/share/server-shell"
+  log "server-shell uninstalled"
+}
+
+cmd_uninstall() {
+  need_install
+  pkgs_apt='' pkgs_brew=''
+  if [ $# -eq 1 ]; then uninstall_one "$1"; else uninstall_all; fi
+}
+
+# git pull in the clone, then the new installer reapplies what is installed, asking nothing
+cmd_update() {
+  need_install
+  git -C "$ROOT" pull --ff-only --quiet ||
+    die "could not update $ROOT (local changes or diverged history); fix or remove it and run again"
+  unset SERVER_SHELL_YES SERVER_SHELL_PROFILE SERVER_SHELL_WITH SERVER_SHELL_WITHOUT
+  export SERVER_SHELL_NO_TTY=1
+  exec sh "$ROOT/bin/server-shell" install --installed-only
+}
+
+# update, uninstall and doctor need an install to work on
+need_install() {
+  grep -q '^component' "$STATE_FILE" 2>/dev/null || die "no install found ($STATE_FILE); install first"
+}
+
+# One line per selectable component: name, installed or -, origin, version of its command
+cmd_list() {
+  PATH="$HOME/.local/bin:$PATH"
+  for n in $(selectable); do
+    if installed "$n"; then
+      v=
+      if cat_load "$n" && p=$(command -v "$c_cmd" 2>/dev/null); then v=$(cmd_version "$p" </dev/null); fi
+      printf '%s\tinstalled\t%s\t%s\n' "$n" "$(component_origin "$n")" "$v"
+    else
+      printf '%s\t-\n' "$n"
+    fi
+  done
+}
+
+# Checks without changing anything: links of the state, installed tools at their minimum
+# version, the locale the .zshrc uses; the login shell is only a warning
+cmd_doctor() {
+  need_install
+  detect_os
+  PATH="$HOME/.local/bin:$PATH"
+  bad=0
+  tab=$(printf '\t')
+  while IFS=$tab read -r kind a b _ <&3; do
+    case "$kind" in
+      link)
+        if [ ! -L "$a" ] || [ "$(readlink "$a")" != "$b" ] || [ ! -e "$b" ]; then
+          echo "problem: $a is not the link to $b"; bad=1
+        fi ;;
+      component)
+        if cat_load "$a" && ! tool_present </dev/null; then
+          echo "problem: $a: $c_cmd missing${c_min:+ or older than $c_min}"; bad=1
+        fi ;;
+    esac
+  done 3< "$STATE_FILE"
+  if ! locale -a 2>/dev/null | grep -qiE '^(en_US|C)\.utf-?8$'; then
+    echo "problem: neither the en_US.UTF-8 nor the C.UTF-8 locale exists"; bad=1
+  fi
+  shell=$(login_shell)
+  [ "${shell##*/}" = zsh ] || echo "warning: the login shell is $shell, not zsh (chsh -s $(command -v zsh))"
+  [ "$bad" -eq 0 ] || exit 1
+  log "no problems found"
+}
+
 case "${1:-}" in
   install) shift; cmd_install "$@" ;;
+  list) [ $# -eq 1 ] || usage; cmd_list ;;
+  doctor) [ $# -eq 1 ] || usage; cmd_doctor ;;
+  update) [ $# -eq 1 ] || usage; cmd_update ;;
+  uninstall) [ $# -le 2 ] || usage; shift; cmd_uninstall "$@" ;;
   *) usage ;;
 esac

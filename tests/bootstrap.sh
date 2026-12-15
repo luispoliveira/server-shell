@@ -35,7 +35,7 @@ check "diverged clone: install did not run" [ ! -e "$h/.zshrc" ]
 # --- CLI -------------------------------------------------------------------
 
 h=$(mktemp -d)
-out=$(HOME=$h sh "$SRC/bin/server-shell" update 2>&1); rc=$?
+out=$(HOME=$h sh "$SRC/bin/server-shell" foo 2>&1); rc=$?
 check "unknown subcommand: exit != 0" exited_nonzero
 check "unknown subcommand: shows usage" out_has usage
 check "unknown subcommand: changes nothing" empty_dir "$h"

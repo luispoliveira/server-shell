@@ -35,6 +35,8 @@ jobs:
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/bootstrap.sh
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/profile.sh
       - run: docker run --rm --entrypoint sh server-shell:test /src/tests/selection.sh
+      - name: lifecycle (update, uninstall, list, doctor, oh-my-zsh migration; nosudo cases via su)
+        run: docker run --rm --entrypoint sh server-shell:test /src/tests/lifecycle.sh
       - name: tool catalog (as root in the image with nothing installed)
         run: docker run --rm --entrypoint sh server-shell:nosudo /src/tests/catalog.sh
       - name: zsh starts offline with empty stderr

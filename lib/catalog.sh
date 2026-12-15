@@ -47,15 +47,24 @@ version_ge() {
     exit 0 }'
 }
 
+# cmd_version PATH: the first dotted number its --version prints
+cmd_version() { "$1" --version 2>/dev/null | grep -o '[0-9][0-9]*\(\.[0-9][0-9]*\)\{1,\}' | head -n 1; }
+
 # The command is there (~/.local/bin first, then the PATH) at a version >= the minimum
 tool_present() {
   for p in "$HOME/.local/bin/$c_cmd" "$(command -v "$c_cmd" 2>/dev/null || true)"; do
     if [ -z "$p" ] || [ ! -x "$p" ]; then continue; fi
     [ -z "$c_min" ] && return 0
-    v=$("$p" --version 2>/dev/null | grep -o '[0-9][0-9]*\(\.[0-9][0-9]*\)\{1,\}' | head -n 1)
+    v=$(cmd_version "$p")
     [ -n "$v" ] && version_ge "$v" "$c_min" && return 0
   done
   return 1
+}
+
+# Installed from the release, at a version other than the pinned one; the version comes
+# from the state, since some releases report another one (sd 1.1.0 says 1.0.0)
+release_outdated() {
+  installed "$1" && [ "$(component_origin "$1")" = release ] && [ "$(component_version "$1")" != "$c_version" ]
 }
 
 # apt can install it, at a version >= the minimum
@@ -70,26 +79,34 @@ debian_name() {
   case "$c_cmd" in fd) alt=fdfind ;; bat) alt=batcat ;; *) return 0 ;; esac
   if ! command -v "$c_cmd" >/dev/null 2>&1 && command -v "$alt" >/dev/null 2>&1; then
     mkdir -p "$HOME/.local/bin" && ln -sf "$(command -v "$alt")" "$HOME/.local/bin/$c_cmd"
+    state_add "$(printf 'file\t%s' "$HOME/.local/bin/$c_cmd")"
   fi
 }
 
 # install_tool NAME: Homebrew on macOS; apt with privileges at a version >= the minimum;
-# otherwise the pinned release, checked against its sha256, in ~/.local/bin. Returns 1
-# with SKIP_REASON when it cannot. Runs inside "if" (no set -e): every step is checked.
+# otherwise the pinned release, checked against its sha256, in ~/.local/bin. Sets ORIGIN
+# (present|brew|apt|release) and VERSION (the pinned one, for a release); returns 1 with SKIP_REASON when it cannot. Runs inside
+# "if" (no set -e): every step is checked.
 install_tool() {
   SKIP_REASON=
   cat_load "$1" || die "unknown tool: $1"
-  tool_present && return 0
-  if [ "$OS_ID" = macos ]; then
+  ORIGIN=present VERSION=
+  # a pinned version that moved goes straight to the release
+  if release_outdated "$1"; then
+    :
+  elif tool_present; then
+    return 0
+  elif [ "$OS_ID" = macos ]; then
     [ "$c_brew" != - ] || { SKIP_REASON="not in Homebrew"; return 1; }
     log "installing $1 (brew)"
     brew_install "$c_brew" || { SKIP_REASON="brew install $c_brew failed"; return 1; }
+    ORIGIN=brew
     return 0
-  fi
-  if apt_ok; then
+  elif apt_ok; then
     log "installing $1 (apt)"
     pkg_install "$c_apt" || { SKIP_REASON="apt-get install $c_apt failed"; return 1; }
     debian_name
+    ORIGIN=apt
     return 0
   fi
   [ -n "$c_url" ] || { SKIP_REASON="no package without root or sudo, and no release"; return 1; }
@@ -112,5 +129,6 @@ install_tool() {
     SKIP_REASON="$(subst "${c_bin:-$c_cmd}" "$a") is not in the release"
   fi
   rm -rf "$tmp"
+  ORIGIN=release VERSION=$c_version
   [ -z "$SKIP_REASON" ]
 }

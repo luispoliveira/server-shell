@@ -25,7 +25,7 @@ STAR=$(num_of starship)
 LAST=$(menu_names | wc -l)
 BAD=$((LAST + 1))
 
-state_has() { grep -qxF "$(printf 'component\t%s' "$1")" "$h/.local/state/server-shell/state"; }
+state_has() { awk -F'\t' -v n="$1" '$1 == "component" && $2 == n { f = 1 } END { exit !f }' "$h/.local/state/server-shell/state"; }
 state_lacks() { ! state_has "$1"; }
 no_dup_state() { [ -z "$(sort "$h/.local/state/server-shell/state" | uniq -d)" ]; }
 not_installed() { [ ! -e "$h/.zshrc" ] && [ ! -e "$h/.local/state/server-shell/state" ]; }
@@ -120,8 +120,8 @@ h=$(seeded_home root)
 out=$(HOME=$h sh "$CLI" install --with fzf-tab 2>&1); rc=$?
 check "--with fzf-tab: exit 0" [ "$rc" -eq 0 ]
 fzf_first() {
-  f=$(grep -nxF "$(printf 'component\tfzf')" "$h/.local/state/server-shell/state" | cut -d: -f1)
-  t=$(grep -nxF "$(printf 'component\tfzf-tab')" "$h/.local/state/server-shell/state" | cut -d: -f1)
+  f=$(awk -F'\t' '$1 == "component" && $2 == "fzf" { print NR }' "$h/.local/state/server-shell/state")
+  t=$(awk -F'\t' '$1 == "component" && $2 == "fzf-tab" { print NR }' "$h/.local/state/server-shell/state")
   [ -n "$f" ] && [ -n "$t" ] && [ "$f" -lt "$t" ]
 }
 check "--with fzf-tab: fzf installed before fzf-tab" fzf_first
@@ -165,6 +165,20 @@ check "--without starship: base components recorded" state_has zsh
 own_toml() { [ ! -L "$h/.config/starship.toml" ] && [ "$(cat "$h/.config/starship.toml")" = mine ]; }
 check "--without starship: own starship.toml untouched" own_toml
 check "--without starship: no starship.toml backup" sh -c '! ls "$1"/.config/starship.toml-* >/dev/null 2>&1' _ "$h"
+
+# Default profile only on the 1st install: a later run without --profile adds nothing
+# from a profile (the same HOME, installed above with --without starship)
+out=$(as_nosudo "$h" "PATH='$NOSTAR' sh '$CLI' install" 2>&1); rc=$?
+check "installed --without starship, rerun without options: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "installed --without starship, rerun without options: still no starship" eval 'state_lacks starship && [ ! -e "$h/.local/bin/starship" ]'
+out=$(as_nosudo "$h" "PATH='$NOSTAR' sh '$CLI' install --with dust" 2>&1); rc=$?
+check "installed --without starship, then --with dust: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "installed --without starship, then --with dust: dust installed" state_has dust
+check "installed --without starship, then --with dust: still no starship" state_lacks starship
+out=$(as_nosudo "$h" "PATH='$NOSTAR' sh '$CLI' install --profile ''" 2>&1); rc=$?
+check "installed, then --profile '': still an unknown profile" eval 'exited_nonzero && out_has "unknown profile"'
 
 h=$(seeded_home nosudo)
 out=$(as_nosudo "$h" "SERVER_SHELL_WITHOUT=starship PATH='$NOSTAR' sh '$CLI' install" 2>&1); rc=$?
@@ -238,6 +252,14 @@ check "menu, installed component: marked installed" out_has "(installed)"
 check "menu, installed component: points to uninstall" out_has uninstall
 check "menu, installed component: still in the state" state_has starship
 check "menu, installed component: link kept" [ "$(readlink "$h/.config/starship.toml")" = "$SRC/profile/starship.toml" ]
+
+# chsh accepted: the state keeps the previous login shell (changes root's shell, put back)
+prev=$(getent passwd root | cut -d: -f7)
+h=$(seeded_home root)
+out=$(tty_run root "$h" 'y\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
+check "chsh accepted: exit 0" [ "$rc" -eq 0 ]
+check "chsh accepted: state records the previous shell" grep -qxF "$(printf 'shell\t%s' "$prev")" "$h/.local/state/server-shell/state"
+usermod -s "$prev" root
 
 [ "$FAILS" -eq 0 ] || { echo "$FAILS scenario(s) failed" >&2; exit 1; }
 echo "OK: all selection scenarios passed"

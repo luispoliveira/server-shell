@@ -67,6 +67,10 @@ pkg_available() {
 
 STATE_FILE="$HOME/.local/state/server-shell/state"
 
+# State lines, fields split by TAB: component NAME ORIGIN (present|apt|brew|release)
+# [VERSION, for a catalog release], link DEST SRC, backup DEST BAK, file PATH,
+# shell PREVIOUS, gitconfig-include PATH
+
 # Appends a line to the state file unless it is already there
 state_add() {
   mkdir -p "$(dirname "$STATE_FILE")"
@@ -74,7 +78,44 @@ state_add() {
   grep -qxF "$1" "$STATE_FILE" || printf '%s\n' "$1" >> "$STATE_FILE"
 }
 
-# link_file DEST SRC: symlink DEST to SRC; anything else at DEST is moved to DEST-<epoch> first
+# A component line for NAME, with or without origin (older versions wrote none)
+installed() {
+  [ -f "$STATE_FILE" ] &&
+    awk -F'\t' -v n="$1" '$1 == "component" && $2 == n { f = 1 } END { exit !f }' "$STATE_FILE"
+}
+
+# state_component NAME ORIGIN [VERSION]: records NAME once, and an origin already
+# recorded wins; a release reinstalled at another version gets that version
+state_component() {
+  if ! installed "$1"; then
+    line=$(printf 'component\t%s\t%s' "$1" "$2")
+    [ -z "${3:-}" ] || line=$(printf '%s\t%s' "$line" "$3")
+    state_add "$line"
+  elif [ "$2" = release ] && [ -n "${3:-}" ] && [ "$(component_origin "$1")" = release ]; then
+    awk -F'\t' -v OFS='\t' -v n="$1" -v v="$3" '$1 == "component" && $2 == n { $4 = v } { print }' \
+      "$STATE_FILE" > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"
+  fi
+}
+
+# Version recorded for NAME (a catalog release); empty otherwise
+component_version() { awk -F'\t' -v n="$1" '$1 == "component" && $2 == n { print $4; exit }' "$STATE_FILE" 2>/dev/null; }
+
+# Recorded origin of NAME; a line without one counts as present
+component_origin() {
+  o=$(awk -F'\t' -v n="$1" '$1 == "component" && $2 == n { print $3; exit }' "$STATE_FILE" 2>/dev/null)
+  echo "${o:-present}"
+}
+
+# backup_name DEST: DEST-<epoch>, or DEST-<epoch>.<n> when that name is taken (two
+# backups of DEST in the same second)
+backup_name() {
+  b="$1-$(date +%s)" n=0
+  c=$b
+  while [ -e "$c" ] || [ -L "$c" ]; do n=$((n + 1)); c="$b.$n"; done
+  echo "$c"
+}
+
+# link_file DEST SRC: symlink DEST to SRC; anything else at DEST is moved to a backup first
 link_file() {
   dest=$1 src=$2
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
@@ -82,12 +123,43 @@ link_file() {
   fi
   mkdir -p "$(dirname "$dest")"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
-    bak="$dest-$(date +%s)"
+    bak=$(backup_name "$dest")
     mv "$dest" "$bak"
     state_add "$(printf 'backup\t%s\t%s' "$dest" "$bak")"
   fi
   ln -s "$src" "$dest"
   state_add "$(printf 'link\t%s\t%s' "$dest" "$src")"
+}
+
+# state_drop KIND VALUE: removes the state lines of that kind whose 2nd field is VALUE
+state_drop() {
+  awk -F'\t' -v k="$1" -v v="$2" '!($1 == k && $2 == v)' "$STATE_FILE" > "$STATE_FILE.tmp" &&
+    mv "$STATE_FILE.tmp" "$STATE_FILE"
+}
+
+# restore DEST: undoes link_file. Removes the link when it is still the recorded one and
+# puts back the oldest backup (the user's original); later backups stay, listed. A DEST
+# the user replaced is left as is. With no link recorded (a moved directory, like
+# ~/.oh-my-zsh), the backup comes back when nothing is at DEST.
+restore() {
+  dest=$1
+  src=$(awk -F'\t' -v d="$dest" '$1 == "link" && $2 == d { print $3; exit }' "$STATE_FILE")
+  baks=$(awk -F'\t' -v d="$dest" '$1 == "backup" && $2 == d { print $3 }' "$STATE_FILE")
+  first=$(printf '%s\n' "$baks" | sed -n 1p)
+  if [ -n "$src" ] && [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
+    rm -f "$dest"
+  elif [ -e "$dest" ] || [ -L "$dest" ]; then
+    [ -z "$src$first" ] || log "warning: $dest is not what server-shell left there; left as is, backup not restored"
+    first=
+  fi
+  if [ -n "$first" ] && { [ -e "$first" ] || [ -L "$first" ]; }; then
+    mv "$first" "$dest"
+    printf '%s\n' "$baks" | sed 1d | while IFS= read -r b; do
+      [ -n "$b" ] && log "other backup of $dest kept: $b"
+    done
+  fi
+  state_drop link "$dest"
+  state_drop backup "$dest"
 }
 
 pkg_install() {

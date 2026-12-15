@@ -128,9 +128,9 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ### Fase 3: ciclo de vida (abr – mai 2027)
 
-- [ ] `server-shell update`, `uninstall [nome]`, `list` e `doctor`.
-- [ ] O uninstall repõe o `.zshrc` original e o shell anterior (`chsh`).
-- [ ] Migração a partir da instalação atual. Se encontrar `~/.oh-my-zsh` instalado por versões antigas, oferece-se para o remover e mantém um backup.
+- [x] `server-shell update`, `uninstall [nome]`, `list` e `doctor`. O estado regista a origem de cada ferramenta (`present`/`apt`/`brew`/`release`, e a versão das releases); o uninstall só remove o que o instalador criou e imprime o comando para os pacotes apt/brew, sem os remover; o update só reaplica o instalado, sem perguntas, e reinstala uma release quando a versão fixada muda. _(change `lifecycle`)_
+- [x] O uninstall repõe o backup mais antigo do `.zshrc` (e dos outros ficheiros substituídos) e, num terminal, pergunta antes de repor o shell anterior (`chsh`); sem terminal imprime o comando. _(change `lifecycle`)_
+- [x] Migração a partir da instalação atual: o `~/.oh-my-zsh` é movido para um backup (num terminal depois de perguntar, ou com `--yes`), em vez de removido, e o uninstall repõe-no junto com o `.zshrc` antigo. _(change `lifecycle`)_
 
 ### Fase 4: dev e editor (jun – set 2027)
 

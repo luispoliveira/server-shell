@@ -37,7 +37,8 @@ check_install() {
   [ -f "$HOME/.local/share/antidote/antidote.zsh" ] || fail "antidote missing"
   [ -s "$HOME/.zsh_plugins.zsh" ] || fail "static plugin bundle missing"
   brew list --formula starship >/dev/null 2>&1 || fail "starship is not installed by Homebrew"
-  [ ! -e "$HOME/.local/bin" ] || empty_dir "$HOME/.local/bin" || fail "tools written to $HOME/.local/bin on macOS"
+  # only the CLI link: tools come from Homebrew
+  [ "$(ls -A "$HOME/.local/bin")" = server-shell ] || fail "tools written to $HOME/.local/bin on macOS: $(ls -A "$HOME/.local/bin")"
   for c in $(server_cmds "$SRC"); do command -v "$c" >/dev/null || fail "$c missing"; done
   [ "$(readlink "$HOME/.tmux.conf")" = "$CLONE/profile/tmux.conf" ] || fail "$HOME/.tmux.conf is not the symlink to the clone"
   [ -s "$HOME/.zsh_plugins_post.zsh" ] || fail "plugin bundle $HOME/.zsh_plugins_post.zsh missing"
@@ -45,8 +46,10 @@ check_install() {
   [ "$(readlink "$HOME/.config/starship.toml")" = "$CLONE/profile/starship.toml" ] ||
     fail "$HOME/.config/starship.toml is not the symlink to the clone"
   for c in zsh antidote starship; do
-    grep -qxF "$(printf 'component\t%s' "$c")" "$STATE" || fail "state has no component line for $c"
+    awk -F'\t' -v n="$c" '$1 == "component" && $2 == n && $3 != "" { f = 1 } END { exit !f }' "$STATE" || fail "state has no component line with origin for $c"
   done
+  awk -F'\t' '$1 == "component" && $2 == "starship" && ($3 == "brew" || $3 == "present") { f = 1 } END { exit !f }' "$STATE" ||
+    fail "starship origin is not brew (or present, if it was there before)"
   err=$(zsh -i -c exit 2>&1 >/dev/null) || fail "zsh -i -c exit exited $?"
   [ -z "$err" ] || fail "zsh startup wrote to stderr: $err"
   # A new terminal whose PATH has no Homebrew yet: the .zshrc loads brew shellenv
@@ -66,4 +69,22 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin SERVER_SHELL_REPO=$REPO sh "$REPO/tools/insta
 check_install
 snapshot > "$TMP/after"
 diff "$TMP/before" "$TMP/after" || fail "2nd install run changed the state (diff above)"
-echo "OK: macOS install complete and 2nd run is idempotent"
+
+# Lifecycle (spec: lifecycle): list, doctor, update, uninstall, then install again
+CLI="$HOME/.local/bin/server-shell"
+sh "$CLI" list | grep -q "^starship	installed" || fail "list does not show starship installed"
+sh "$CLI" doctor || fail "doctor found problems on a fresh install"
+sh "$CLI" update || fail "update exited $?"
+check_install
+had_brew=$(awk -F'\t' '$1 == "component" && $3 == "brew"' "$STATE")
+sh "$CLI" uninstall > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "uninstall exited $?"; }
+for f in .local/share/server-shell .local/state/server-shell .local/share/antidote .zsh_plugins.zsh \
+  .zsh_plugins_post.zsh .zshrc .tmux.conf .config/starship.toml .local/bin/server-shell \
+  .cache/server-shell Library/Caches/antidote; do
+  if [ -e "$HOME/$f" ] || [ -L "$HOME/$f" ]; then fail "uninstall left ~/$f"; fi
+done
+brew list --formula starship >/dev/null 2>&1 || fail "uninstall removed a Homebrew package"
+[ -z "$had_brew" ] || grep -q "brew uninstall" "$TMP/out" || fail "uninstall did not print the brew uninstall command"
+install
+check_install
+echo "OK: macOS install complete, 2nd run idempotent, update, uninstall and reinstall"
