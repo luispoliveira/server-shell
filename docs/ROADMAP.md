@@ -79,19 +79,19 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 |-------|-----------|---------------|-------|:-:|:-:|:-:|
 | Shell | zsh (+ `chsh`) | apt | nativo | ✓ | ✓ | ✓ |
 | Shell | antidote + autosuggestions, syntax-highlighting, completions | git | git | ✓ | ✓ | ✓ |
-| Shell | starship (config portada do tema atual) | apt ≥ Debian 13, senão script oficial → `~/.local/bin` | brew | ✓ | ✓ | ✓ |
+| Shell | starship (config portada do tema atual) | apt onde existe, senão release fixada com sha256 → `~/.local/bin` | brew | ✓ | ✓ | ✓ |
 | CLI | fzf | apt se ≥ 0.48, senão release | brew | | ✓ | ✓ |
 | CLI | ripgrep, fd, bat, jq | apt (+ symlinks `fd`/`bat`) | brew | | ✓ | ✓ |
 | CLI | eza, zoxide, btop | apt (24.04+/Debian 13), senão release | brew | | ✓ | ✓ |
 | Dev | mise + Node 24, Python 3.14 | release → `~/.local/bin` | brew | | | ✓ |
-| Dev | Docker + compose v2 | pacotes da distro (`docker.io` + compose v2) | Docker Desktop (nada instalado) | | | ✓ |
-| Editor | Neovim ≥ 0.11 + config mínima | release tarball | brew | | | ✓ |
+| Dev | Docker + compose v2 | pacotes da distro (`docker.io`, + `docker-cli` no Debian 13, + compose v2) | Docker Desktop (nada instalado) | | | ✓ |
+| Editor | Neovim ≥ 0.11 + config mínima | apt onde é ≥ 0.11 (Ubuntu 26.04), senão release em árvore → `~/.local/lib/neovim` | brew | | | ✓ |
 | Editor | tmux + config (com OSC52 para copiar para o clipboard local via SSH) | apt | brew | | ✓ | ✓ |
 | Shell | fzf-tab, zsh-history-substring-search | antidote | antidote | | ✓ | ✓ |
 | Shell | atuin (histórico pesquisável, sync opcional com servidor próprio) | release → `~/.local/bin` | brew | | opcional | opcional |
 | Git | delta (diffs com cores e lado a lado, ligado no `~/.gitconfig` via include) | apt (`git-delta`) | brew | | ✓ | ✓ |
 | Git | lazygit | apt se existir, senão release | brew | | opcional | ✓ |
-| Git | gh | repo apt oficial | brew | | | opcional |
+| Git | gh | apt, senão release (sem o repo apt oficial) | brew | | | opcional |
 | Disco | ncdu | apt | brew | | ✓ | ✓ |
 | Logs | lnav | apt | brew | | ✓ | ✓ |
 | Containers | lazydocker | release | brew | | ✓ | ✓ |
@@ -151,6 +151,6 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ## Riscos
 
-- **Componentes atrás de `curl | sh`** (starship): cada um vem de uma fonte oficial com o URL fixado num único sítio. Nunca correm sem confirmação, a não ser com `--yes`.
+- **`curl | sh`:** só o bootstrap (`tools/install.sh`) corre assim. Nenhum componente corre scripts remotos: vêm do apt/brew ou de releases com versão e sha256 fixados no `catalog.txt`.
 - **`chsh`:** pede a password ao utilizador e em containers não tem efeito. Com `--yes`, o instalador salta o `chsh` e avisa.
 - **Fontes:** o starship usa símbolos Nerd Font. Por defeito, a config fica limitada a símbolos ASCII/Unicode básicos, para cumprir a regra do `CLAUDE.md` de o prompt ser legível sem fontes especiais.
