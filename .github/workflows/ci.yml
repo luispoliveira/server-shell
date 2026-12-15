@@ -58,10 +58,11 @@ jobs:
 
   macos:
     needs: lint
-    # ponytail: Intel, since hosted arm64 macOS jobs time out in the queue (capacity, since
-    # Nov 2026); back to macos-latest once GitHub adds Mac capacity (Jan-Feb 2027).
-    # Apple Silicon stays covered by running tests/macos.sh on a Mac.
-    runs-on: macos-15-intel
+    # ponytail: arm64 only. Since Nov 2026 hosted arm64 Macs are short (GitHub adds capacity
+    # Jan-Feb 2027): a job not picked up in 15 min is cancelled; rerun just this job with
+    # `gh run rerun <run> --job <job>`. Not macos-15-intel: Homebrew ships no Intel bottles
+    # (Tier 3 since Sep 2026), so every brew install compiles for hours.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - run: sh tests/macos.sh

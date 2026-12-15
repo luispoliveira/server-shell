@@ -1,6 +1,6 @@
 #!/bin/sh
 # macOS install (spec: install-validation, "Instalação no macOS"). Runs on a Mac or the
-# macos-15-intel CI runner, never in Docker, as a normal user with Homebrew:
+# macos-latest CI runner, never in Docker, as a normal user with Homebrew:
 #   sh tests/macos.sh
 # Installs the "server" profile into a throwaway HOME, so your own ~/.zshrc is never
 # touched; the tools stay brew-installed on the machine. --yes so no question waits.

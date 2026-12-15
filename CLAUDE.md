@@ -67,7 +67,7 @@ docker run --rm -it server-shell:test                   # shell interativo para 
 sh tests/macos.sh                                       # só num Mac com Homebrew: HOME descartável, faz brew install das ferramentas do perfil server, depois update, uninstall e reinstalação
 ```
 
-O `Dockerfile` faz commit da working tree (alterações por commitar incluídas) num repo em `/src` e instala com `SERVER_SHELL_REPO=/src`, por isso testa a working tree e não o que está no GitHub. O CI (`.github/workflows/ci.yml`) corre estes mesmos comandos nas três distros, e o `tests/macos.sh` num runner `macos-15-intel` (o arm64 hospedado fica na fila até ser cancelado; volta ao `macos-latest` quando o GitHub tiver capacidade). O Apple Silicon testa-se a correr o `tests/macos.sh` num Mac.
+O `Dockerfile` faz commit da working tree (alterações por commitar incluídas) num repo em `/src` e instala com `SERVER_SHELL_REPO=/src`, por isso testa a working tree e não o que está no GitHub. O CI (`.github/workflows/ci.yml`) corre estes mesmos comandos nas três distros, e o `tests/macos.sh` num runner `macos-latest`. Desde nov. 2026 o GitHub tem poucos Macs arm64 e um job sem runner em 15 min é cancelado: volta a correr só esse job (`gh run rerun <run> --job <job>`) e corre o `tests/macos.sh` num Mac. Não uses `macos-15-intel`: o Homebrew já não publica bottles para Intel (Tier 3) e compila tudo.
 
 ## Git
 
