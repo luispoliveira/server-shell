@@ -54,7 +54,7 @@ as_root() {
 
 apt_update_once() {
   [ -n "${APT_UPDATED:-}" ] && return 0
-  as_root apt-get update -qq
+  as_root apt-get update -qq </dev/null
   APT_UPDATED=1
 }
 
@@ -69,7 +69,8 @@ STATE_FILE="$HOME/.local/state/server-shell/state"
 
 # State lines, fields split by TAB: component NAME ORIGIN (present|apt|brew|release)
 # [VERSION, for a catalog release], link DEST SRC, backup DEST BAK, file PATH,
-# shell PREVIOUS, gitconfig-include PATH
+# shell PREVIOUS, gitconfig-include PATH, package COMPONENT PKG (an apt package a
+# component installed beyond its catalog one), group GROUP USER (USER added to GROUP)
 
 # Appends a line to the state file unless it is already there
 state_add() {
@@ -162,9 +163,10 @@ restore() {
   state_drop backup "$dest"
 }
 
+# stdin from /dev/null: apt never eats what the user typed for a later question
 pkg_install() {
   apt_update_once
-  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" >/dev/null
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" </dev/null >/dev/null
 }
 
 # Homebrew install, quiet like apt; its output is shown only when it fails

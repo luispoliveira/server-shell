@@ -115,7 +115,11 @@ install_tool() {
   elif tool_present; then
     return 0
   elif [ "$OS_ID" = macos ]; then
-    [ "$c_brew" != - ] || { SKIP_REASON="not in Homebrew"; return 1; }
+    if [ "$c_brew" = - ]; then
+      # ponytail: the one tool whose macOS source is an app, not a formula
+      if [ "$1" = docker ]; then SKIP_REASON="not found; install Docker Desktop"; else SKIP_REASON="not in Homebrew"; fi
+      return 1
+    fi
     log "installing $1 (brew)"
     brew_install "$c_brew" || { SKIP_REASON="brew install $c_brew failed"; return 1; }
     ORIGIN=brew

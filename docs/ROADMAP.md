@@ -84,7 +84,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 | CLI | ripgrep, fd, bat, jq | apt (+ symlinks `fd`/`bat`) | brew | | ✓ | ✓ |
 | CLI | eza, zoxide, btop | apt (24.04+/Debian 13), senão release | brew | | ✓ | ✓ |
 | Dev | mise + Node 24, Python 3.14 | release → `~/.local/bin` | brew | | | ✓ |
-| Dev | Docker Engine + compose plugin | repo oficial Docker | só CLI (o runtime fica de fora) | | | ✓ |
+| Dev | Docker + compose v2 | pacotes da distro (`docker.io` + compose v2) | Docker Desktop (nada instalado) | | | ✓ |
 | Editor | Neovim ≥ 0.11 + config mínima | release tarball | brew | | | ✓ |
 | Editor | tmux + config (com OSC52 para copiar para o clipboard local via SSH) | apt | brew | | ✓ | ✓ |
 | Shell | fzf-tab, zsh-history-substring-search | antidote | antidote | | ✓ | ✓ |
@@ -133,7 +133,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 ### Fase 4: dev e editor (jun – set 2027)
 
 - [x] mise com Node 24 e Python 3.14, com as versões num `profile/mise.toml` versionado e ligado em `~/.config/mise/config.toml`. O mise vem da release fixada no catálogo (brew no macOS), e não do repo apt do mise, para funcionar igual com e sem root. Uma falha do `mise install` só avisa, e o uninstall deixa `~/.local/share/mise`. _(change `dev-runtimes`)_
-- [ ] Docker Engine pelo repo oficial e adição do utilizador ao grupo `docker` (com aviso de que isso equivale a dar root).
+- [x] Docker dos pacotes da distro (`docker.io` + compose v2), sem o repo oficial nem chaves GPG; o grupo `docker` só com `y` num terminal (com o aviso de que equivale a root), senão imprime o `usermod`. No macOS não instala nada: conta o Docker Desktop. O uninstall só imprime a remoção dos pacotes e o `gpasswd -d`. _(change `docker`)_
 - [x] Neovim ≥ 0.11 com uma config mínima própria (`profile/nvim/init.lua`, só opções e sem plugins, ligada em `~/.config/nvim`). Vem do brew no macOS, do apt só onde é ≥ 0.11 (Ubuntu 26.04), senão da release fixada, que é uma árvore (`bin/`, `lib/`, `share/`) e por isso fica em `~/.local/lib/neovim` com a marca `tree:` no catálogo. O tmux já tinha sido entregue no `cli-catalog`. _(change `neovim`)_
 
 ### Fase 5: manutenção (out – dez 2027)
@@ -151,6 +151,6 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ## Riscos
 
-- **Componentes atrás de `curl | sh`** (starship, Docker): cada um vem de uma fonte oficial com o URL fixado num único sítio. Nunca correm sem confirmação, a não ser com `--yes`.
+- **Componentes atrás de `curl | sh`** (starship): cada um vem de uma fonte oficial com o URL fixado num único sítio. Nunca correm sem confirmação, a não ser com `--yes`.
 - **`chsh`:** pede a password ao utilizador e em containers não tem efeito. Com `--yes`, o instalador salta o `chsh` e avisa.
 - **Fontes:** o starship usa símbolos Nerd Font. Por defeito, a config fica limitada a símbolos ASCII/Unicode básicos, para cumprir a regra do `CLAUDE.md` de o prompt ser legível sem fontes especiais.

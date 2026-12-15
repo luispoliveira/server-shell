@@ -53,6 +53,8 @@ jobs:
           docker run --name withnvim --entrypoint sh server-shell:nosudo -c 'SERVER_SHELL_REPO=/src sh /src/tools/install.sh --with neovim'
           docker commit withnvim server-shell:neovim
           docker run --rm --network none --entrypoint sh server-shell:neovim -c 'cd && err=$(zsh -i -c "nvim --headless +qa" 2>&1 >/dev/null) && test -z "$err"'
+      - name: docker (distro packages, compose v2, docker group, uninstall; client only, no dockerd)
+        run: docker run --rm --entrypoint sh server-shell:nosudo /src/tests/docker.sh
       - name: zsh starts offline with empty stderr
         run: docker run --rm --network none --entrypoint sh server-shell:test -c 'err=$(zsh -i -c exit 2>&1 >/dev/null) && test -z "$err"'
 

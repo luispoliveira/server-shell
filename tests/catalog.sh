@@ -92,7 +92,7 @@ in_profile() { lines | awk -F'|' -v p="$1" '(" " $3 " ") ~ (" " p " ") { print $
 want_server="bat btop delta eza fd fzf jq lazydocker lnav ncdu ripgrep starship tmux zoxide "
 check "format: minimal profile is starship" [ "$(in_profile minimal)" = "starship " ]
 check "format: server profile tools" [ "$(in_profile server)" = "$want_server" ]
-check "format: dev profile is server plus lazygit, mise and neovim" [ "$(in_profile dev)" = "$(echo "${want_server}lazygit mise neovim" | tr ' ' '\n' | sort | tr '\n' ' ')" ]
+check "format: dev profile is server plus lazygit, mise, neovim and docker" [ "$(in_profile dev)" = "$(echo "${want_server}lazygit mise neovim docker" | tr ' ' '\n' | sort | tr '\n' ' ')" ]
 
 # --- install_tool (needs the network; nosudo cases first, before root apt installs) ---
 cat > "$TMP/drv.sh" <<'EOF'

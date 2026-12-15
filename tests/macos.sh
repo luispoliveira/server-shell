@@ -110,4 +110,18 @@ sh "$CLI" uninstall neovim > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "uninstal
 if [ -L "$HOME/.config/nvim" ] || [ "$(cat "$HOME/.config/nvim/init.vim")" != "set number" ]; then
   fail "uninstall neovim did not put the own ~/.config/nvim back"
 fi
-echo "OK: macOS install complete, 2nd run idempotent, update, uninstall, reinstall, mise and neovim"
+# docker (spec: docker): never installed here; Docker Desktop counts as present, never a group question
+had_docker=$(command -v docker || true)
+SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes --with docker > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "install --with docker exited $?"; }
+if [ -z "$had_docker" ] && brew list --formula docker >/dev/null 2>&1; then fail "install --with docker installed the Homebrew docker"; fi
+! grep -q "docker group" "$TMP/out" || fail "install --with docker asked about the docker group"
+if [ -n "$had_docker" ]; then
+  awk -F'\t' '$1 == "component" && $2 == "docker" && $3 == "present" { f = 1 } END { exit !f }' "$STATE" ||
+    fail "docker (Docker Desktop) origin is not present"
+  sh "$CLI" uninstall docker > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "uninstall docker exited $?"; }
+  ! grep -q "brew uninstall\|apt-get remove" "$TMP/out" || fail "uninstall docker printed a remove command"
+else
+  grep -q "docker: not found; install Docker Desktop" "$TMP/out" || fail "docker not skipped with the Docker Desktop reason"
+  ! awk -F'\t' '$1 == "component" && $2 == "docker"' "$STATE" | grep -q . || fail "skipped docker is in the state"
+fi
+echo "OK: macOS install complete, 2nd run idempotent, update, uninstall, reinstall, mise, neovim and docker"

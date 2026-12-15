@@ -46,7 +46,7 @@ zsh, antidote and the `.zshrc` are always installed. On top of that you pick a p
 |---------|------------|
 | `minimal` (default) | starship |
 | `server` | minimal + fzf, ripgrep (`rg`), fd, bat, eza, zoxide (`z`), btop, jq, delta, ncdu, lnav, lazydocker, tmux, and the zsh plugins fzf-tab and zsh-history-substring-search |
-| `dev` | server + lazygit, mise (with Node 24 and Python 3.14), neovim |
+| `dev` | server + lazygit, mise (with Node 24 and Python 3.14), neovim, docker |
 
 Optional, in no profile (tick them in the menu or use `--with`): atuin, gh, mosh, dust, duf, yazi, yq, sd, tealdeer (`tldr`), xh, doggo, mtr, hyperfine, dive, trash-cli, and lazygit outside `dev`. A component that needs another one brings it along (fzf-tab needs fzf).
 
@@ -128,6 +128,14 @@ With neovim (`dev` profile, or `--with neovim`), you get Neovim 0.11 or newer: f
 
 `~/.config/nvim` becomes a link to `profile/nvim` in the clone: an `init.lua` with options only, no plugins and nothing downloaded. It turns on line numbers, indenting with 4 spaces, case-insensitive search unless the pattern has a capital, persistent undo and the mouse, and over SSH it copies through the terminal (OSC52). An existing `~/.config/nvim` (with an `init.vim` too) is moved to a backup (`~/.config/nvim-<timestamp>`); `server-shell uninstall neovim` puts it back. To keep your own config, install with `--without neovim`. `EDITOR`, `VISUAL` and `vi`/`vim` aliases are not set: add them to `~/.zshrc.local`.
 
+### Docker
+
+With docker (`dev` profile, or `--with docker`) on Debian/Ubuntu you get the distro's own packages, never Docker's apt repository or keys: `docker.io` (Docker 26.1 on Debian 13, 29.1 on Ubuntu 24.04/26.04; on Debian 13 also `docker-cli`, since its `docker.io` is the daemon only) and, when `docker compose version` does not work yet, the compose v2 plugin (`docker-compose-v2` on Ubuntu, `docker-compose` on Debian 13; never the old python `docker-compose` v1 of Ubuntu 24.04). It needs root or `sudo`; without them, and with no `docker` already there, it is skipped. A `docker` an administrator installed is used as is. The installer never starts, stops or configures `dockerd`: the package does that.
+
+Running `docker` without `sudo` needs the `docker` group, and its members can get root on the machine without a password. So, for a user who is not root and not in the group, the installer asks at a terminal (`[y/N]`); after `y`, log out and back in for it to take effect. Without a terminal, or with `--yes`, it never adds you: it prints the warning and `sudo usermod -aG docker <user>`.
+
+On macOS the installer installs nothing: use [Docker Desktop](https://docs.docker.com/desktop/), which brings the CLI and compose. With its `docker` on the PATH, docker counts as already there; without it, docker is skipped with "install Docker Desktop".
+
 ## Pin a new tool version
 
 For maintainers: `tools/pin <tool> <version>` downloads the release for x86_64 and aarch64, checks the binary is in both, and prints the `catalog.txt` line with the new sha256 (keeping the `tree:` mark of a release kept whole, like Neovim). Paste it over the old line; the script never edits the catalog.
@@ -155,6 +163,7 @@ server-shell uninstall       # everything
 It removes only what the installer made: binaries it put in `~/.local/bin` (and a release kept whole in `~/.local/lib/<name>`), its links, the plugin bundles and caches, the antidote clone, and the delta `include.path` in `~/.gitconfig`. apt and Homebrew packages stay installed (you may use them elsewhere); the command that removes them is printed. A tool that was already there before is left alone.
 
 - **neovim:** your own `~/.config/nvim` comes back from its backup; `~/.local/share/nvim` and `~/.local/state/nvim` (undo history, shada) are kept.
+- **docker:** `docker.io`, `docker-cli` and the compose package stay installed, with their `apt-get remove` command printed; if the installer added you to the `docker` group, it prints `sudo gpasswd -d <user> docker` instead of running it. Docker Desktop is never touched.
 - **mise:** the runtimes in `~/.local/share/mise` (with any global npm or pip packages) are kept; the path is printed so you can delete it.
 - **One component:** refused while another installed component needs it (uninstall fzf-tab before fzf). zsh and antidote are not removable on their own.
 - **Everything:** each file the installer replaced gets its oldest backup back (your original `~/.zshrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.config/nvim`, `~/.oh-my-zsh`); newer backups stay where they are and are listed. A link you replaced with your own file is left as is. If the installer changed your login shell, it asks at a terminal whether to change it back (otherwise it prints the `chsh -s …` command). Last, it deletes the clone and `~/.local/state/server-shell`. `~/.env` and `~/.zshrc.local` are never touched.
