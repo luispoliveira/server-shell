@@ -51,6 +51,15 @@ check "doctor, healthy install: exit 0" [ "$rc" -eq 0 ]
 [ "$rc" -eq 0 ] || printf '%s\n' "$out"
 # root's login shell in the image is not zsh
 check "doctor, login shell not zsh: a warning" out_has "warning: .*login shell"
+check "doctor, clean clone: no warning about the clone" eval '! out_has "warning: .*clone"'
+# what `mise use -g` does through the ~/.config/mise/config.toml link
+C="$h/.local/share/server-shell"
+printf 'go = "1"\n' >> "$C/profile/mise.toml"
+out=$(ss doctor 2>&1); rc=$?
+check "doctor, changed clone: exit 0" [ "$rc" -eq 0 ]
+check "doctor, changed clone: warns, names the file and update" eval 'out_has "warning: .*clone.*update" && out_has "profile/mise.toml"'
+check "doctor, changed clone: file left changed" grep -q '^go = ' "$C/profile/mise.toml"
+git -C "$C" checkout -q -- profile/mise.toml
 rm "$h/.config/starship.toml"
 out=$(ss doctor 2>&1); rc=$?
 check "doctor, starship.toml deleted: exit != 0" exited_nonzero

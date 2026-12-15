@@ -53,6 +53,8 @@ fi
 (( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 # After fzf so it gets Ctrl-R; Up stays with history-substring-search
 (( $+commands[atuin] )) && eval "$(atuin init zsh --disable-up-arrow)"
+# Runtimes of ~/.config/mise/config.toml (profile/mise.toml) on the PATH; no network
+(( $+commands[mise] )) && eval "$(mise activate zsh)"
 if (( $+commands[eza] )); then
   alias ll='eza -l' la='eza -la' lt='eza --tree --level=2'
 fi

@@ -42,12 +42,13 @@ check "server: ls and cat not swapped for eza or bat" no_swap
 # minimal profile in its own HOME, tools hidden from the PATH
 h=$(seeded_home root)
 HOME=$h sh "$SRC/bin/server-shell" install >/dev/null 2>&1
-NOTOOLS=$(path_without fzf zoxide atuin eza)
+NOTOOLS=$(path_without fzf zoxide atuin eza mise)
 zm() { HOME=$h PATH="$h/.local/bin:$NOTOOLS" zsh -i -c "$1" 2>/dev/null; }
 check "minimal: no history-substring-search" [ "$(zm 'print ${+widgets[history-substring-search-up]}')" = 0 ]
 check "minimal: no fzf-tab" sh -c '! HOME=$1 PATH=$2 zsh -i -c "bindkey \"^I\"" 2>/dev/null | grep -q fzf-tab' _ "$h" "$h/.local/bin:$NOTOOLS"
 check "minimal: gst still git status" [ "$(zm 'alias gst')" = "gst='git status'" ]
 check "tools absent: no z" [ "$(zm 'whence -w z')" = "z: none" ]
+check "tools absent: no mise hook" [ "$(zm 'whence -w _mise_hook')" = "_mise_hook: none" ]
 check "tools absent: ll does not use eza" sh -c '! HOME=$1 PATH=$2 zsh -i -c "alias ll" 2>/dev/null | grep -q eza' _ "$h" "$h/.local/bin:$NOTOOLS"
 err=$(HOME=$h PATH="$h/.local/bin:$NOTOOLS" zsh -i -c exit 2>&1 >/dev/null)
 check "minimal, tools absent: empty stderr" [ -z "$err" ]

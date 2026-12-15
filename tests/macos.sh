@@ -87,4 +87,13 @@ brew list --formula starship >/dev/null 2>&1 || fail "uninstall removed a Homebr
 [ -z "$had_brew" ] || grep -q "brew uninstall" "$TMP/out" || fail "uninstall did not print the brew uninstall command"
 install
 check_install
-echo "OK: macOS install complete, 2nd run idempotent, update, uninstall and reinstall"
+
+# mise (spec: dev-runtimes): Homebrew, Node 24 in the interactive zsh, runtimes kept on uninstall
+SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes --with mise || fail "install --with mise exited $?"
+awk -F'\t' '$1 == "component" && $2 == "mise" && ($3 == "brew" || $3 == "present") { f = 1 } END { exit !f }' "$STATE" ||
+  fail "mise origin is not brew (or present)"
+zsh -i -c 'node --version' 2>/dev/null | grep -q '^v24\.' || fail "node 24 not on the interactive zsh PATH"
+sh "$CLI" uninstall mise > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "uninstall mise exited $?"; }
+[ -d "$HOME/.local/share/mise" ] || fail "uninstall mise removed ~/.local/share/mise"
+grep -q '\.local/share/mise' "$TMP/out" || fail "uninstall mise did not name ~/.local/share/mise"
+echo "OK: macOS install complete, 2nd run idempotent, update, uninstall, reinstall and mise"

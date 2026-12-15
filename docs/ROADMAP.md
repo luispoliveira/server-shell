@@ -83,8 +83,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 | CLI | fzf | apt se ≥ 0.48, senão release | brew | | ✓ | ✓ |
 | CLI | ripgrep, fd, bat, jq | apt (+ symlinks `fd`/`bat`) | brew | | ✓ | ✓ |
 | CLI | eza, zoxide, btop | apt (24.04+/Debian 13), senão release | brew | | ✓ | ✓ |
-| Dev | mise + Node LTS, Python | repo apt do mise | brew | | | ✓ |
-| Dev | PHP 8.4/8.5 + composer | repo Sury (Debian) / PPA ondrej (Ubuntu) | brew | | | ✓ |
+| Dev | mise + Node 24, Python 3.14 | release → `~/.local/bin` | brew | | | ✓ |
 | Dev | Docker Engine + compose plugin | repo oficial Docker | só CLI (o runtime fica de fora) | | | ✓ |
 | Editor | Neovim ≥ 0.11 + config mínima | release tarball | brew | | | ✓ |
 | Editor | tmux + config (com OSC52 para copiar para o clipboard local via SSH) | apt | brew | | ✓ | ✓ |
@@ -102,7 +101,6 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 - **Aliases e funções do `.zshrc` atual:** `us-*`, `instructor` e `rename-master` ficam iguais e passam para o perfil base. O indicador docker do prompt sai: dependia do `DOCKER_MACHINE_NAME` (docker-machine, descontinuado) e usava emoji.
 - **Opcional:** o componente não entra no perfil, mas aparece no menu e pode ser pedido com `--with`.
 - **Componentes "Extra":** são ferramentas avulsas sem config. Cada uma é uma linha num ficheiro de catálogo (nome, pacote apt, pacote brew, repo de release), não um ficheiro em `components/`.
-- **PHP via mise:** fica de fora, porque compila a partir do código-fonte e precisa de muitas dependências de build. Nos servidores, os pacotes do sistema são mais fiáveis.
 
 ## Fases
 
@@ -134,8 +132,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ### Fase 4: dev e editor (jun – set 2027)
 
-- [ ] mise com Node LTS e Python. As versões ficam num `profile/mise.toml` versionado e não no código.
-- [ ] PHP via Sury/ondrej e brew, e composer.
+- [x] mise com Node 24 e Python 3.14, com as versões num `profile/mise.toml` versionado e ligado em `~/.config/mise/config.toml`. O mise vem da release fixada no catálogo (brew no macOS), e não do repo apt do mise, para funcionar igual com e sem root. Uma falha do `mise install` só avisa, e o uninstall deixa `~/.local/share/mise`. _(change `dev-runtimes`)_
 - [ ] Docker Engine pelo repo oficial e adição do utilizador ao grupo `docker` (com aviso de que isso equivale a dar root).
 - [ ] Neovim ≥ 0.11 com uma config mínima própria (sem LazyVim por defeito) e tmux.
 
@@ -147,12 +144,13 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 ## Fora de âmbito
 
+- **PHP e composer:** saíram da Fase 4 por decisão do utilizador. Via mise, o PHP compila a partir do código-fonte; via Sury/ondrej, precisa de repos apt de terceiros.
 - **Alpine, RHEL e outras distros:** a arquitetura por componentes permite acrescentá-las depois, com um backend `apk`/`dnf` em `lib/common.sh`.
 - **Hardening de servidor** (ssh, firewall, fail2ban): não é shell. Se for preciso, fica num repo à parte.
 - **Releases versionadas com checksum:** para já instala sempre do `master`. Reavaliar quando outras pessoas usarem o instalador.
 
 ## Riscos
 
-- **Componentes atrás de `curl | sh`** (starship, repo do mise, Docker): cada um vem de uma fonte oficial com o URL fixado num único sítio. Nunca correm sem confirmação, a não ser com `--yes`.
+- **Componentes atrás de `curl | sh`** (starship, Docker): cada um vem de uma fonte oficial com o URL fixado num único sítio. Nunca correm sem confirmação, a não ser com `--yes`.
 - **`chsh`:** pede a password ao utilizador e em containers não tem efeito. Com `--yes`, o instalador salta o `chsh` e avisa.
 - **Fontes:** o starship usa símbolos Nerd Font. Por defeito, a config fica limitada a símbolos ASCII/Unicode básicos, para cumprir a regra do `CLAUDE.md` de o prompt ser legível sem fontes especiais.

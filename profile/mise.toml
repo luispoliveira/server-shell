@@ -1,0 +1,5 @@
+# Runtime versions for mise, linked as ~/.config/mise/config.toml by server-shell.
+# Major/minor only: mise picks the latest patch. A project pins its own with `mise use`.
+[tools]
+node = "24"
+python = "3.14"

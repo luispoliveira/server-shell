@@ -33,7 +33,7 @@ What it does:
    - otherwise the GitHub release, at a pinned version and checked against a sha256 kept in this repo (`catalog.txt`), in `~/.local/bin`.
 
    A tool already on your `PATH` at a good enough version is left alone. A tool that cannot be installed (no root and no release, download failed) is skipped and listed at the end; the rest still installs.
-5. Links `~/.zshrc` to the file in the clone, `~/.local/bin/server-shell` to the CLI in the clone (for `update`, `uninstall`, `list` and `doctor`), and `~/.config/starship.toml` and `~/.tmux.conf` when starship and tmux are installed. An existing file is moved to a backup first (`~/.zshrc-<timestamp>`). Every backup, link, generated file and installed component (with where it came from: already there, apt, Homebrew or a release) is recorded in `~/.local/state/server-shell/state`, which is what `uninstall` undoes.
+5. Links `~/.zshrc` to the file in the clone, `~/.local/bin/server-shell` to the CLI in the clone (for `update`, `uninstall`, `list` and `doctor`), and `~/.config/starship.toml`, `~/.tmux.conf` and `~/.config/mise/config.toml` when starship, tmux and mise are installed. An existing file is moved to a backup first (`~/.zshrc-<timestamp>`). Every backup, link, generated file and installed component (with where it came from: already there, apt, Homebrew or a release) is recorded in `~/.local/state/server-shell/state`, which is what `uninstall` undoes.
 6. With delta, adds one line to `~/.gitconfig`: an `include.path` to `profile/delta.gitconfig` in the clone, which makes delta git's pager. Nothing else in `~/.gitconfig` is touched, and a second run adds nothing.
 7. If your login shell is not zsh and you are at a terminal, asks whether to run `chsh`. Without a terminal (CI, `docker build`, cloud-init) or with `--yes`, it only prints the `chsh -s …` command.
 8. If `~/.oh-my-zsh` is there (from an old version of this installer), it is no longer used: at a terminal it asks whether to move it to `~/.oh-my-zsh-<timestamp>`, and with `--yes` it moves it without asking. Without a terminal and without `--yes` it is left as is, with a warning. `uninstall` puts it back.
@@ -46,11 +46,11 @@ zsh, antidote and the `.zshrc` are always installed. On top of that you pick a p
 |---------|------------|
 | `minimal` (default) | starship |
 | `server` | minimal + fzf, ripgrep (`rg`), fd, bat, eza, zoxide (`z`), btop, jq, delta, ncdu, lnav, lazydocker, tmux, and the zsh plugins fzf-tab and zsh-history-substring-search |
-| `dev` | server + lazygit |
+| `dev` | server + lazygit, mise (with Node 24 and Python 3.14) |
 
 Optional, in no profile (tick them in the menu or use `--with`): atuin, gh, mosh, dust, duf, yazi, yq, sd, tealdeer (`tldr`), xh, doggo, mtr, hyperfine, dive, trash-cli, and lazygit outside `dev`. A component that needs another one brings it along (fzf-tab needs fzf).
 
-In the shell, each tool is wired only when it is installed: Ctrl-R and Ctrl-T with fzf, `z` with zoxide, `ll`, `la` and `lt` with eza, Ctrl-R with atuin, Up/Down search the history for what you typed. `ls`, `cat`, `find`, `grep` and `cd` are never replaced.
+In the shell, each tool is wired only when it is installed: Ctrl-R and Ctrl-T with fzf, `z` with zoxide, `ll`, `la` and `lt` with eza, Ctrl-R with atuin, the mise runtimes on the `PATH` with mise, Up/Down search the history for what you typed. `ls`, `cat`, `find`, `grep` and `cd` are never replaced.
 
 - **At a terminal, with no options:** a menu asks for the profile, then shows the components as a numbered list. Type numbers to tick or untick them, and press Enter to install.
 - **With options** (Dockerfile, cloud-init, scripts): no menu. Pass them after `sh -s --`:
@@ -103,7 +103,7 @@ Running the install command again also works: it pulls and adds what you name, a
 
 ```sh
 server-shell list     # every component: installed or -, where it came from, version
-server-shell doctor   # broken links, missing tools, locale; exits 1 on a problem
+server-shell doctor   # broken links, missing tools, locale; exits 1 on a problem; warns about local changes in the clone
 ```
 
 ## Customize
@@ -115,6 +115,12 @@ Never edit `~/.zshrc`: it is a link into the clone and is replaced on update.
 - `INSTRUCTOR=1`: start with a bare `$ ` prompt and no autosuggestions (or run `instructor`).
 - `~/.tmux.conf.local`: your own tmux settings, loaded after `profile/tmux.conf`.
 - `~/.gitconfig`: settings written after the delta `include.path` win over `profile/delta.gitconfig`.
+
+### Runtimes (mise)
+
+With mise (`dev` profile, or `--with mise`), the runtime versions come from `profile/mise.toml` in the clone, linked as `~/.config/mise/config.toml`: Node 24 and Python 3.14, each at its latest patch. mise itself comes from Homebrew on macOS and from its pinned GitHub release in `~/.local/bin` on Debian/Ubuntu (never apt). The install runs `mise install`; if that fails (no network, for example) it only warns, and `server-shell update` tries again.
+
+A project pins its own versions with `mise use node@22` in its directory. Do not run `mise use -g`: it writes into the clone through the link, and `update` then stops (`server-shell doctor` warns about it; `git -C ~/.local/share/server-shell checkout -- profile/mise.toml` undoes it).
 
 ## Pin a new tool version
 
@@ -142,6 +148,7 @@ server-shell uninstall       # everything
 
 It removes only what the installer made: binaries it put in `~/.local/bin`, its links, the plugin bundles and caches, the antidote clone, and the delta `include.path` in `~/.gitconfig`. apt and Homebrew packages stay installed (you may use them elsewhere); the command that removes them is printed. A tool that was already there before is left alone.
 
+- **mise:** the runtimes in `~/.local/share/mise` (with any global npm or pip packages) are kept; the path is printed so you can delete it.
 - **One component:** refused while another installed component needs it (uninstall fzf-tab before fzf). zsh and antidote are not removable on their own.
 - **Everything:** each file the installer replaced gets its oldest backup back (your original `~/.zshrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.oh-my-zsh`); newer backups stay where they are and are listed. A link you replaced with your own file is left as is. If the installer changed your login shell, it asks at a terminal whether to change it back (otherwise it prints the `chsh -s …` command). Last, it deletes the clone and `~/.local/state/server-shell`. `~/.env` and `~/.zshrc.local` are never touched.
 

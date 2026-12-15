@@ -397,6 +397,9 @@ cmd_doctor() {
   fi
   shell=$(login_shell)
   [ "${shell##*/}" = zsh ] || echo "warning: the login shell is $shell, not zsh (chsh -s $(command -v zsh))"
+  # local edits (mise use -g writes profile/mise.toml through its link) stop update's pull
+  changed=$(git -C "$ROOT" status --porcelain 2>/dev/null | sed 's/^...//' | tr '\n' ' ')
+  [ -z "$changed" ] || echo "warning: the clone $ROOT has local changes, so update will stop: $changed(git -C $ROOT diff)"
   [ "$bad" -eq 0 ] || exit 1
   log "no problems found"
 }
