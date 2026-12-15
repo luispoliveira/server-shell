@@ -263,7 +263,11 @@ cmd_install() {
 remove_component() {
   if cat_load "$1"; then
     case "$(component_origin "$1")" in
-      release) rm -f "$HOME/.local/bin/$c_cmd" ;;
+      release)
+        rm -f "$HOME/.local/bin/$c_cmd"
+        # a release as a tree (catalog "tree:" mark): its dir too; no user data in there
+        case "$c_bin" in tree:*) rm -rf "$HOME/.local/lib/$c_name" ;; esac
+        ;;
       apt) pkgs_apt="$pkgs_apt $c_apt" ;;
       brew) pkgs_brew="$pkgs_brew $c_brew" ;;
     esac

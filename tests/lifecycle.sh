@@ -155,6 +155,48 @@ check "uninstall fzf (release): exit 0" [ "$rc" -eq 0 ]
 check "uninstall fzf (release): ~/.local/bin/fzf gone" [ ! -e "$h/.local/bin/fzf" ]
 check "uninstall fzf (release): out of the state" sh -c '! grep -q "^component	fzf	" "$1"' _ "$h/.local/state/server-shell/state"
 
+# --- uninstall a release as a tree (root, offline: a fake treetool) --------------
+
+T=$(mktemp -d)
+cp -R "$SRC/." "$T/repo"
+tree_release "$T/rel" 1.0.0
+tree_line "$T/rel" 1.0.0 >> "$T/repo/catalog.txt"
+tcli() { HOME=$h sh "$T/repo/bin/server-shell" "$@"; }
+tree_gone() { [ ! -e "$h/.local/bin/treebin" ] && [ ! -L "$h/.local/bin/treebin" ] && [ ! -e "$h/.local/lib/treetool" ]; }
+h=$(seeded_home root)
+out=$(tcli install --with treetool 2>&1); rc=$?
+check "--with treetool: the tree and its link" eval '[ "$rc" -eq 0 ] && [ -L "$h/.local/bin/treebin" ] && [ -d "$h/.local/lib/treetool/share" ]'
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+out=$(tcli uninstall treetool 2>&1); rc=$?
+check "uninstall treetool (tree): exit 0" [ "$rc" -eq 0 ]
+check "uninstall treetool (tree): link and ~/.local/lib/treetool gone" tree_gone
+check "uninstall treetool (tree): out of the state" sh -c '! grep -q "^component	treetool	" "$1"' _ "$h/.local/state/server-shell/state"
+h=$(seeded_home root)
+out=$(tcli install --with treetool 2>&1)
+out=$(tcli uninstall 2>&1); rc=$?
+check "uninstall all with a tree: exit 0, link and tree gone" eval '[ "$rc" -eq 0 ] && tree_gone'
+
+# update with a new pin of the tree: an origin repo the test commits to
+tree_release "$T/rel" 2.0.0
+git clone -q "$SRC" "$T/origin"
+tree_line "$T/rel" 1.0.0 >> "$T/origin/catalog.txt"
+tcommit() { git -C "$T/origin" -c user.name=t -c user.email=t@t commit -qam "$1"; }
+tcommit "treetool 1.0.0"
+h=$(seeded_home root)
+out=$(HOME=$h SERVER_SHELL_REPO=$T/origin sh "$T/origin/tools/install.sh" --with treetool 2>&1); rc=$?
+check "tree from a clone: 1.0.0 installed" eval '[ "$rc" -eq 0 ] && [ "$("$h/.local/bin/treebin")" = "treebin 1.0.0" ]'
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+awk -v l="$(tree_line "$T/rel" 2.0.0)" -F'|' '$1 == "treetool" { print l; next } { print }' "$T/origin/catalog.txt" > "$T/cat"
+cat "$T/cat" > "$T/origin/catalog.txt"
+tcommit "treetool 2.0.0"
+out=$(ss update 2>&1); rc=$?
+check "update, tree pinned to 2.0.0: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "update, tree pinned to 2.0.0: the command reports 2.0.0" [ "$("$h/.local/bin/treebin")" = "treebin 2.0.0" ]
+check "update, tree pinned to 2.0.0: only the new tree in ~/.local/lib/treetool" eval '[ ! -e "$h/.local/lib/treetool/share/only-1.0.0" ] && [ -e "$h/.local/lib/treetool/share/only-2.0.0" ] && [ "$(ls -A "$h/.local/lib")" = treetool ]'
+check "update, tree pinned to 2.0.0: state has release 2.0.0" grep -qxF "$(printf 'component\ttreetool\trelease\t2.0.0')" "$h/.local/state/server-shell/state"
+rm -rf "$T"
+
 # --- uninstall everything (root) ------------------------------------------------
 
 h=$(seeded_home root)

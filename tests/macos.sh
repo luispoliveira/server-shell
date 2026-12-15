@@ -96,4 +96,18 @@ zsh -i -c 'node --version' 2>/dev/null | grep -q '^v24\.' || fail "node 24 not o
 sh "$CLI" uninstall mise > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "uninstall mise exited $?"; }
 [ -d "$HOME/.local/share/mise" ] || fail "uninstall mise removed ~/.local/share/mise"
 grep -q '\.local/share/mise' "$TMP/out" || fail "uninstall mise did not name ~/.local/share/mise"
-echo "OK: macOS install complete, 2nd run idempotent, update, uninstall, reinstall and mise"
+
+# neovim (spec: neovim): Homebrew, clean headless start, own ~/.config/nvim back on uninstall
+mkdir -p "$HOME/.config/nvim"
+printf 'set number\n' > "$HOME/.config/nvim/init.vim"
+SERVER_SHELL_REPO=$REPO sh "$REPO/tools/install.sh" --yes --with neovim || fail "install --with neovim exited $?"
+awk -F'\t' '$1 == "component" && $2 == "neovim" && ($3 == "brew" || $3 == "present") { f = 1 } END { exit !f }' "$STATE" ||
+  fail "neovim origin is not brew (or present)"
+[ "$(readlink "$HOME/.config/nvim")" = "$CLONE/profile/nvim" ] || fail "$HOME/.config/nvim is not the symlink to the clone"
+zsh -i -c 'nvim --headless +qa' 2>"$TMP/err" >/dev/null || fail "nvim --headless +qa exited $?"
+[ ! -s "$TMP/err" ] || fail "nvim --headless +qa wrote to stderr: $(cat "$TMP/err")"
+sh "$CLI" uninstall neovim > "$TMP/out" 2>&1 || { cat "$TMP/out"; fail "uninstall neovim exited $?"; }
+if [ -L "$HOME/.config/nvim" ] || [ "$(cat "$HOME/.config/nvim/init.vim")" != "set number" ]; then
+  fail "uninstall neovim did not put the own ~/.config/nvim back"
+fi
+echo "OK: macOS install complete, 2nd run idempotent, update, uninstall, reinstall, mise and neovim"

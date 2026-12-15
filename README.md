@@ -30,10 +30,10 @@ What it does:
 4. Installs the components you chose (see [Choose what to install](#choose-what-to-install)). Each tool comes from:
    - Homebrew on macOS;
    - apt on Debian/Ubuntu, with root or `sudo`, when the package exists and is new enough;
-   - otherwise the GitHub release, at a pinned version and checked against a sha256 kept in this repo (`catalog.txt`), in `~/.local/bin`.
+   - otherwise the GitHub release, at a pinned version and checked against a sha256 kept in this repo (`catalog.txt`), in `~/.local/bin`. A release that needs the files next to its binary (Neovim) is kept whole in `~/.local/lib/<name>`, with the command in `~/.local/bin` linked to it.
 
    A tool already on your `PATH` at a good enough version is left alone. A tool that cannot be installed (no root and no release, download failed) is skipped and listed at the end; the rest still installs.
-5. Links `~/.zshrc` to the file in the clone, `~/.local/bin/server-shell` to the CLI in the clone (for `update`, `uninstall`, `list` and `doctor`), and `~/.config/starship.toml`, `~/.tmux.conf` and `~/.config/mise/config.toml` when starship, tmux and mise are installed. An existing file is moved to a backup first (`~/.zshrc-<timestamp>`). Every backup, link, generated file and installed component (with where it came from: already there, apt, Homebrew or a release) is recorded in `~/.local/state/server-shell/state`, which is what `uninstall` undoes.
+5. Links `~/.zshrc` to the file in the clone, `~/.local/bin/server-shell` to the CLI in the clone (for `update`, `uninstall`, `list` and `doctor`), and `~/.config/starship.toml`, `~/.tmux.conf`, `~/.config/mise/config.toml` and the `~/.config/nvim` directory when starship, tmux, mise and neovim are installed. An existing file is moved to a backup first (`~/.zshrc-<timestamp>`). Every backup, link, generated file and installed component (with where it came from: already there, apt, Homebrew or a release) is recorded in `~/.local/state/server-shell/state`, which is what `uninstall` undoes.
 6. With delta, adds one line to `~/.gitconfig`: an `include.path` to `profile/delta.gitconfig` in the clone, which makes delta git's pager. Nothing else in `~/.gitconfig` is touched, and a second run adds nothing.
 7. If your login shell is not zsh and you are at a terminal, asks whether to run `chsh`. Without a terminal (CI, `docker build`, cloud-init) or with `--yes`, it only prints the `chsh -s …` command.
 8. If `~/.oh-my-zsh` is there (from an old version of this installer), it is no longer used: at a terminal it asks whether to move it to `~/.oh-my-zsh-<timestamp>`, and with `--yes` it moves it without asking. Without a terminal and without `--yes` it is left as is, with a warning. `uninstall` puts it back.
@@ -46,7 +46,7 @@ zsh, antidote and the `.zshrc` are always installed. On top of that you pick a p
 |---------|------------|
 | `minimal` (default) | starship |
 | `server` | minimal + fzf, ripgrep (`rg`), fd, bat, eza, zoxide (`z`), btop, jq, delta, ncdu, lnav, lazydocker, tmux, and the zsh plugins fzf-tab and zsh-history-substring-search |
-| `dev` | server + lazygit, mise (with Node 24 and Python 3.14) |
+| `dev` | server + lazygit, mise (with Node 24 and Python 3.14), neovim |
 
 Optional, in no profile (tick them in the menu or use `--with`): atuin, gh, mosh, dust, duf, yazi, yq, sd, tealdeer (`tldr`), xh, doggo, mtr, hyperfine, dive, trash-cli, and lazygit outside `dev`. A component that needs another one brings it along (fzf-tab needs fzf).
 
@@ -122,9 +122,15 @@ With mise (`dev` profile, or `--with mise`), the runtime versions come from `pro
 
 A project pins its own versions with `mise use node@22` in its directory. Do not run `mise use -g`: it writes into the clone through the link, and `update` then stops (`server-shell doctor` warns about it; `git -C ~/.local/share/server-shell checkout -- profile/mise.toml` undoes it).
 
+### Editor (Neovim)
+
+With neovim (`dev` profile, or `--with neovim`), you get Neovim 0.11 or newer: from Homebrew on macOS, from apt where it is new enough and you have root or `sudo` (Ubuntu 26.04), otherwise from its pinned GitHub release in `~/.local/lib/neovim` (Debian 13, Ubuntu 24.04, no `sudo`), with `~/.local/bin/nvim` linked to it.
+
+`~/.config/nvim` becomes a link to `profile/nvim` in the clone: an `init.lua` with options only, no plugins and nothing downloaded. It turns on line numbers, indenting with 4 spaces, case-insensitive search unless the pattern has a capital, persistent undo and the mouse, and over SSH it copies through the terminal (OSC52). An existing `~/.config/nvim` (with an `init.vim` too) is moved to a backup (`~/.config/nvim-<timestamp>`); `server-shell uninstall neovim` puts it back. To keep your own config, install with `--without neovim`. `EDITOR`, `VISUAL` and `vi`/`vim` aliases are not set: add them to `~/.zshrc.local`.
+
 ## Pin a new tool version
 
-For maintainers: `tools/pin <tool> <version>` downloads the release for x86_64 and aarch64, checks the binary is in both, and prints the `catalog.txt` line with the new sha256. Paste it over the old line; the script never edits the catalog.
+For maintainers: `tools/pin <tool> <version>` downloads the release for x86_64 and aarch64, checks the binary is in both, and prints the `catalog.txt` line with the new sha256 (keeping the `tree:` mark of a release kept whole, like Neovim). Paste it over the old line; the script never edits the catalog.
 
 ```sh
 tools/pin fzf 0.77.0
@@ -146,10 +152,11 @@ server-shell uninstall fzf   # one component
 server-shell uninstall       # everything
 ```
 
-It removes only what the installer made: binaries it put in `~/.local/bin`, its links, the plugin bundles and caches, the antidote clone, and the delta `include.path` in `~/.gitconfig`. apt and Homebrew packages stay installed (you may use them elsewhere); the command that removes them is printed. A tool that was already there before is left alone.
+It removes only what the installer made: binaries it put in `~/.local/bin` (and a release kept whole in `~/.local/lib/<name>`), its links, the plugin bundles and caches, the antidote clone, and the delta `include.path` in `~/.gitconfig`. apt and Homebrew packages stay installed (you may use them elsewhere); the command that removes them is printed. A tool that was already there before is left alone.
 
+- **neovim:** your own `~/.config/nvim` comes back from its backup; `~/.local/share/nvim` and `~/.local/state/nvim` (undo history, shada) are kept.
 - **mise:** the runtimes in `~/.local/share/mise` (with any global npm or pip packages) are kept; the path is printed so you can delete it.
 - **One component:** refused while another installed component needs it (uninstall fzf-tab before fzf). zsh and antidote are not removable on their own.
-- **Everything:** each file the installer replaced gets its oldest backup back (your original `~/.zshrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.oh-my-zsh`); newer backups stay where they are and are listed. A link you replaced with your own file is left as is. If the installer changed your login shell, it asks at a terminal whether to change it back (otherwise it prints the `chsh -s …` command). Last, it deletes the clone and `~/.local/state/server-shell`. `~/.env` and `~/.zshrc.local` are never touched.
+- **Everything:** each file the installer replaced gets its oldest backup back (your original `~/.zshrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.config/nvim`, `~/.oh-my-zsh`); newer backups stay where they are and are listed. A link you replaced with your own file is left as is. If the installer changed your login shell, it asks at a terminal whether to change it back (otherwise it prints the `chsh -s …` command). Last, it deletes the clone and `~/.local/state/server-shell`. `~/.env` and `~/.zshrc.local` are never touched.
 
 ## MIT License

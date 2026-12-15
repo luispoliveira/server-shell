@@ -22,7 +22,7 @@ for a in x86_64 aarch64; do
   mkdir "$tmp/$a"
   curl -fsSL -o "$tmp/$a.dl" "$url" || die "$a: download failed: $url"
   unpack "$tmp/$a.dl" "$tmp/$a" || die "$a: $SKIP_REASON"
-  [ -f "$(release_bin "$tmp/$a" "$a")" ] || die "$a: $(subst "${c_bin:-$c_cmd}" "$a") is not in $url"
+  [ -f "$(release_bin "$tmp/$a" "$a")" ] || die "$a: $(bin_name "$a") is not in $url"
   eval "c_sha_$a=\$(sha256_of \"\$tmp/\$a.dl\")"
 done
 printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$c_name" "$c_cmd" "$c_profiles" "$c_apt" \

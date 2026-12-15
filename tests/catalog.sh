@@ -35,7 +35,15 @@ cat > "$R/catalog.txt" <<EOF
 # test catalog
 good|good||-||-|1.0.0|$(echo "$url" | sed 's/{name}/good/')|amd64,arm64|fake-{version}/fakebin|$(printf '0%.0s' $(seq 64))|$(printf '0%.0s' $(seq 64))|good tool
 bad|bad||-||-|1.0.0|$(echo "$url" | sed 's/{name}/fake/')|amd64,arm64|fake-{version}/fakebin|||bad tool
+treegood|tg||-||-|1.0.0|$(echo "$url" | sed 's/{name}/treegood/')|amd64,arm64|tree:tg-{version}/bin/tg|||tree tool
+treebad|tg||-||-|1.0.0|$(echo "$url" | sed 's/{name}/treebad/')|amd64,arm64|tree:tg-{version}/bin/tg|||tree tool
 EOF
+mkdir -p "$TMP/rel/tg-1.2.3/bin" "$TMP/rel/tg-1.2.3/share"
+printf '#!/bin/sh\necho tg\n' > "$TMP/rel/tg-1.2.3/bin/tg"
+tar -czf "$TMP/rel/treegood-1.2.3-amd64.tar.gz" -C "$TMP/rel" tg-1.2.3
+cp "$TMP/rel/treegood-1.2.3-amd64.tar.gz" "$TMP/rel/treegood-1.2.3-arm64.tar.gz"
+cp "$TMP/rel/treegood-1.2.3-amd64.tar.gz" "$TMP/rel/treebad-1.2.3-amd64.tar.gz"
+cp "$TMP/rel/fake-1.2.3-arm64.tar.gz" "$TMP/rel/treebad-1.2.3-arm64.tar.gz"
 before=$(cksum < "$R/catalog.txt")
 out=$(sh "$R/tools/pin" good 1.2.3 2>&1); rc=$?
 sha_x=$(sha256sum "$TMP/rel/good-1.2.3-amd64.tar.gz" | cut -d' ' -f1)
@@ -47,6 +55,13 @@ out=$(sh "$R/tools/pin" nosuch 1.0 2>&1); rc=$?
 check "pin: unknown tool fails" exited_nonzero
 out=$(sh "$R/tools/pin" bad 1.2.3 2>&1); rc=$?
 check "pin: binary missing in one arch fails and names it" eval 'exited_nonzero && out_has aarch64'
+out=$(sh "$R/tools/pin" treegood 1.2.3 2>&1); rc=$?
+sha_t=$(sha256sum "$TMP/rel/treegood-1.2.3-amd64.tar.gz" | cut -d' ' -f1)
+want="treegood|tg||-||-|1.2.3|file://$TMP/rel/treegood-{version}-{arch}.tar.gz|amd64,arm64|tree:tg-{version}/bin/tg|$sha_t|$sha_t|tree tool"
+check "pin tree: prints the tree: mark, the new version and both sha256" pin_ok
+out=$(sh "$R/tools/pin" treebad 1.2.3 2>&1); rc=$?
+check "pin tree: binary missing in one arch fails and names it" eval 'exited_nonzero && out_has aarch64'
+check "pin tree: the message names the binary without the tree: mark" eval 'out_has "tg-1.2.3/bin/tg is not in" && ! out_has "tree:"'
 
 # --- catalog.txt format (offline) ---
 C="$SRC/catalog.txt"
@@ -61,6 +76,11 @@ bad_prof=$(lines | awk -F'|' '{ n = split($3, p, " "); for (i = 1; i <= n; i++) 
 check "format: profiles are minimal, server or dev${bad_prof:+ (bad: $bad_prof)}" [ -z "$bad_prof" ]
 bad_url=$(lines | awk -F'|' '$8 != "" && $8 !~ /\{version\}/ { print $1 }')
 check "format: release URLs contain {version}${bad_url:+ (bad: $bad_url)}" [ -z "$bad_url" ]
+# a tree: bin needs a release and must end in /bin/<command>
+bad_tree() { awk -F'|' '$10 ~ /^tree:/ && ($8 == "" || substr($10, length($10) - length($2) - 4) != "/bin/" $2) { print $1 }'; }
+bad_t=$(lines | bad_tree)
+check "format: tree: only with a release and .../bin/<command>${bad_t:+ (bad: $bad_t)}" [ -z "$bad_t" ]
+check "format: the tree: check flags a bad entry" [ "$(printf 'x|x|||||1|u{version}|a,b|tree:x/x||||\ny|y|||||1||a,b|tree:y/bin/y||||\nz|z|||||1|u|a,b|tree:z/bin/z||||\n' | bad_tree | tr '\n' ' ')" = "x y " ]
 dups=$(lines | cut -d'|' -f1 | sort | uniq -d)
 for f in "$SRC"/components/*.sh; do
   grep -q '^PROFILES=' "$f" || continue
@@ -72,7 +92,7 @@ in_profile() { lines | awk -F'|' -v p="$1" '(" " $3 " ") ~ (" " p " ") { print $
 want_server="bat btop delta eza fd fzf jq lazydocker lnav ncdu ripgrep starship tmux zoxide "
 check "format: minimal profile is starship" [ "$(in_profile minimal)" = "starship " ]
 check "format: server profile tools" [ "$(in_profile server)" = "$want_server" ]
-check "format: dev profile is server plus lazygit and mise" [ "$(in_profile dev)" = "$(echo "${want_server}lazygit mise" | tr ' ' '\n' | sort | tr '\n' ' ')" ]
+check "format: dev profile is server plus lazygit, mise and neovim" [ "$(in_profile dev)" = "$(echo "${want_server}lazygit mise neovim" | tr ' ' '\n' | sort | tr '\n' ' ')" ]
 
 # --- install_tool (needs the network; nosudo cases first, before root apt installs) ---
 cat > "$TMP/drv.sh" <<'EOF'
@@ -133,6 +153,7 @@ vcli() { as_nosudo "$h" "PATH=$TMP/aptstub:\$PATH sh $R/bin/server-shell install
 h=$(seeded_home nosudo)
 pin_verbin 1.2.3; out=$(vcli --with verbin 2>&1)
 check "fake release 1.2.3: installed, state has release 1.2.3" eval 'verbin_is 1.2.3 && [ "$(vst)" = "release 1.2.3" ]'
+check "entry without tree: a plain file, nothing in ~/.local/lib" eval '[ -f "$h/.local/bin/verbin" ] && [ ! -L "$h/.local/bin/verbin" ] && [ ! -e "$h/.local/lib" ]'
 pin_verbin 1.3.0; out=$(vcli 2>&1)
 check "pin moves to 1.3.0: reinstalled, state has 1.3.0" eval 'verbin_is 1.3.0 && [ "$(vst)" = "release 1.3.0" ]'
 out=$(vcli 2>&1)
@@ -143,8 +164,33 @@ check "origin apt, pin moves: no package manager call" [ ! -e "$h/apt-called" ]
 set_origin present; out=$(vcli 2>&1)
 check "origin present, pin moves: binary left as is" verbin_is 1.3.0
 
-R=$(repo_copy)
+# Release as a tree (offline, tree_release in helpers.sh)
 zeros=$(printf '0%.0s' $(seq 64))
+for v in 1.0.0 2.0.0; do tree_release "$TMP/trel" "$v"; done
+# pin_tree VERSION [SHA]: the catalog has only treetool, pinned to VERSION
+pin_tree() { tree_line "$TMP/trel" "$@" > "$R/catalog.txt"; }
+tst() { awk -F'\t' '$1 == "component" && $2 == "treetool" { print $3 " " $4 }' "$h/.local/state/server-shell/state"; }
+tree_is() {
+  [ "$(readlink "$h/.local/bin/treebin")" = "$h/.local/lib/treetool/bin/treebin" ] &&
+    [ "$(as_nosudo "$h" "$h/.local/bin/treebin")" = "treebin $1" ]
+}
+tree_fp() { ls -lR "$h/.local/lib" "$h/.local/bin" 2>&1; }
+R=$(repo_copy)
+h=$(seeded_home nosudo)
+pin_tree 1.0.0; out=$(vcli --with treetool 2>&1)
+check "tree 1.0.0: tree in ~/.local/lib/treetool, ~/.local/bin/treebin links into it" tree_is 1.0.0
+check "tree 1.0.0: state has release 1.0.0" [ "$(tst)" = "release 1.0.0" ]
+pin_tree 2.0.0; out=$(vcli 2>&1)
+check "tree pin moves to 2.0.0: tree replaced, state has 2.0.0" eval 'tree_is 2.0.0 && [ "$(tst)" = "release 2.0.0" ]'
+check "tree pin moves to 2.0.0: no file of 1.0.0 left, no leftover dir" eval '[ ! -e "$h/.local/lib/treetool/share/only-1.0.0" ] && [ "$(ls -A "$h/.local/lib")" = treetool ]'
+before=$(tree_fp)
+pin_tree 1.0.0 "$zeros"; out=$(vcli 2>&1)
+check "tree, wrong sha256: skipped, ~/.local/lib and ~/.local/bin unchanged" eval 'out_has "treetool: .*sha256" && [ "$(tree_fp)" = "$before" ]'
+h=$(nosudo_home)
+out=$(nos /nonexistent "$R" treetool 2>&1)
+check "tree, wrong sha256, fresh: skipped, nothing created" eval 'out_has "skipped: .*sha256" && [ ! -e "$h/.local/lib/treetool" ] && [ ! -e "$h/.local/bin/treebin" ]'
+
+R=$(repo_copy)
 awk -F'|' -v OFS='|' -v z="$zeros" '$1 == "ripgrep" { $11 = z; $12 = z } { print }' "$SRC/catalog.txt" > "$R/catalog.txt"
 h=$(nosudo_home)
 out=$(nos /nonexistent "$R" ripgrep 2>&1)

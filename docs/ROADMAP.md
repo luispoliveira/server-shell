@@ -134,7 +134,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 
 - [x] mise com Node 24 e Python 3.14, com as versões num `profile/mise.toml` versionado e ligado em `~/.config/mise/config.toml`. O mise vem da release fixada no catálogo (brew no macOS), e não do repo apt do mise, para funcionar igual com e sem root. Uma falha do `mise install` só avisa, e o uninstall deixa `~/.local/share/mise`. _(change `dev-runtimes`)_
 - [ ] Docker Engine pelo repo oficial e adição do utilizador ao grupo `docker` (com aviso de que isso equivale a dar root).
-- [ ] Neovim ≥ 0.11 com uma config mínima própria (sem LazyVim por defeito) e tmux.
+- [x] Neovim ≥ 0.11 com uma config mínima própria (`profile/nvim/init.lua`, só opções e sem plugins, ligada em `~/.config/nvim`). Vem do brew no macOS, do apt só onde é ≥ 0.11 (Ubuntu 26.04), senão da release fixada, que é uma árvore (`bin/`, `lib/`, `share/`) e por isso fica em `~/.local/lib/neovim` com a marca `tree:` no catálogo. O tmux já tinha sido entregue no `cli-catalog`. _(change `neovim`)_
 
 ### Fase 5: manutenção (out – dez 2027)
 

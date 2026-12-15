@@ -64,3 +64,22 @@ snapshot() {
 
 # Commands of the catalog tools in the "server" profile
 server_cmds() { grep -v '^#' "$1/catalog.txt" | awk -F'|' '(" " $3 " ") ~ / server / { print $2 }'; }
+
+# tree_release DIR VERSION: DIR/treetool-VERSION-any.tar.gz, a release as a tree
+# (tt-VERSION/{bin,share}) whose bin/treebin only runs with the share/ next to it
+tree_release() {
+  mkdir -p "$1/tt-$2/bin" "$1/tt-$2/share"
+  # shellcheck disable=SC2016 # the script expands these when it runs
+  printf '#!/bin/sh\nd=$(dirname "$(readlink -f "$0")")\necho "treebin $(cat "$d/../share/ver")"\n' > "$1/tt-$2/bin/treebin"
+  chmod 755 "$1/tt-$2/bin/treebin"
+  echo "$2" > "$1/tt-$2/share/ver"
+  : > "$1/tt-$2/share/only-$2"
+  tar -czf "$1/treetool-$2-any.tar.gz" -C "$1" "tt-$2"
+  chmod -R a+rX "$1"
+}
+# tree_line DIR VERSION [SHA]: the catalog line of treetool, pinned to VERSION
+tree_line() {
+  sha=${3:-$(sha256sum "$1/treetool-$2-any.tar.gz" | cut -d' ' -f1)}
+  printf 'treetool|treebin||-||-|%s|file://%s/treetool-{version}-{arch}.tar.gz|any,any|tree:tt-{version}/bin/treebin|%s|%s|test tree tool\n' \
+    "$2" "$1" "$sha" "$sha"
+}

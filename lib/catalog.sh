@@ -37,8 +37,26 @@ unpack() {
 }
 need() { command -v "$1" >/dev/null 2>&1 || { SKIP_REASON="needs $1 to unpack the release"; return 1; }; }
 
+# bin_name ARCH: the binary's path in the release (field 10 without a "tree:" mark, or <cmd>)
+bin_name() { rn=${c_bin#tree:}; subst "${rn:-$c_cmd}" "$1"; }
+
 # release_bin DIR ARCH: where unpack left the binary
-release_bin() { if [ -n "$c_bin" ]; then echo "$1/$(subst "$c_bin" "$2")"; else echo "$1/$c_cmd"; fi; }
+release_bin() { echo "$1/$(bin_name "$2")"; }
+
+# place_release DIR ARCH: the unpacked binary to ~/.local/bin. With the "tree:" mark the
+# binary needs the files next to it: its release dir (two levels up) replaces
+# ~/.local/lib/<name> and ~/.local/bin/<cmd> links to the binary in there.
+place_release() {
+  rb=$(release_bin "$1" "$2")
+  [ -f "$rb" ] || return 1
+  case "$c_bin" in
+    tree:*) ;;
+    *) install -m 0755 "$rb" "$HOME/.local/bin/$c_cmd"; return ;;
+  esac
+  td="$HOME/.local/lib/$c_name"
+  mkdir -p "$HOME/.local/lib" && rm -rf "$td.new" && cp -R "$(dirname "$(dirname "$rb")")" "$td.new" &&
+    rm -rf "$td" && mv "$td.new" "$td" && ln -sfn "$td/bin/$c_cmd" "$HOME/.local/bin/$c_cmd"
+}
 
 # version_ge A B: version A >= B, comparing dot-separated numbers
 version_ge() {
@@ -125,8 +143,8 @@ install_tool() {
     SKIP_REASON="download does not match the pinned sha256"
   elif ! mkdir "$tmp/x" || ! unpack "$tmp/dl" "$tmp/x"; then
     SKIP_REASON=${SKIP_REASON:-"could not unpack $url"}
-  elif ! mkdir -p "$HOME/.local/bin" || ! install -m 0755 "$(release_bin "$tmp/x" "$a")" "$HOME/.local/bin/$c_cmd"; then
-    SKIP_REASON="$(subst "${c_bin:-$c_cmd}" "$a") is not in the release"
+  elif ! mkdir -p "$HOME/.local/bin" || ! place_release "$tmp/x" "$a"; then
+    SKIP_REASON="$(bin_name "$a") is not in the release"
   fi
   rm -rf "$tmp"
   ORIGIN=release VERSION=$c_version
