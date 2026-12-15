@@ -24,7 +24,7 @@
   - mudar a verificação da distro para `$ID:${VERSION_ID:-testing}`.
   Verificar localmente que a verificação dá `debian:testing` numa build `--build-arg BASE=debian:testing-slim` e continua a dar `debian:13` na build por defeito.
 - [x] 2.2 No `ci.yml`, acrescentar o passo do relatório (`if: always() && (schedule || workflow_dispatch)`), que escreve a saída do `tools/apt-report` no `$GITHUB_STEP_SUMMARY`. Verificar com `docker run --rm --entrypoint sh server-shell:nosudo /src/tools/apt-report` em cada distro: a tabela é markdown válida e no forky aparece a nota do `yq`.
-- [ ] 2.3 Depois do push, lançar o workflow à mão (`gh workflow run ci -R luispoliveira/server-shell`) e confirmar:
+- [x] 2.3 Depois do push, lançar o workflow à mão (`gh workflow run ci -R luispoliveira/server-shell`) e confirmar:
   - existem os 4 jobs Docker e o `macos`;
   - o `debian:testing` não faz falhar a corrida;
   - o summary de cada job tem o relatório;
