@@ -14,6 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 CLI="$SRC/bin/server-shell"
 # shellcheck source=/dev/null
 . /etc/os-release
+VERSION_ID=${VERSION_ID:-testing} # debian:testing has none, and set -u would abort
 
 # apt stubs that leave a mark when called
 mkdir -p "$TMP/aptstub"

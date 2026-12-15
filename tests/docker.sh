@@ -15,6 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 CLI="$SRC/bin/server-shell"
 # shellcheck source=/dev/null
 . /etc/os-release
+VERSION_ID=${VERSION_ID:-testing} # debian:testing has none, and set -u would abort
 
 # st H: the state of H; dline H KIND: the docker line of that kind (fields after the 2nd)
 st() { cat "$1/.local/state/server-shell/state" 2>/dev/null; }

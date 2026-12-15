@@ -163,6 +163,7 @@ check "starship wrong checksum: starship.toml not linked" [ ! -e "$nh/.config/st
 # Root install from the image build: apt where the package exists, else the release
 # shellcheck source=/dev/null
 . /etc/os-release
+VERSION_ID=${VERSION_ID:-testing} # debian:testing has none, and set -u would abort
 if [ "$ID:$VERSION_ID" = ubuntu:24.04 ]; then
   check "Ubuntu 24.04 as root: starship from the release in ~/.local/bin" [ -x /root/.local/bin/starship ]
   check "Ubuntu 24.04 as root: no starship apt package" sh -c '! dpkg -s starship >/dev/null 2>&1'
