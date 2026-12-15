@@ -43,11 +43,15 @@ O `update` SHALL instalar e configurar só os componentes registados no estado. 
 - **THEN** não aparece nenhuma pergunta, o `chsh` não corre e o `~/.oh-my-zsh` fica como estava
 
 ### Requirement: uninstall de um componente
-O `uninstall <nome>` SHALL remover um componente selecionável instalado: apaga o binário quando a origem é `release`, remove a configuração que o instalador lhe ligou (repondo o backup) e tira-o do estado. Para a origem `apt` ou `brew`, SHALL imprimir o comando que remove o pacote, sem o correr. A origem `present` SHALL deixar o binário intocado.
+O `uninstall <nome>` SHALL remover um componente selecionável instalado: apaga o binário quando a origem é `release` (e, numa release em árvore, também a árvore em `~/.local/lib/<nome>`), remove a configuração que o instalador lhe ligou (repondo o backup) e tira-o do estado. Para a origem `apt` ou `brew`, SHALL imprimir o comando que remove o pacote, sem o correr. A origem `present` SHALL deixar o binário intocado.
 
 #### Scenario: Ferramenta de release
 - **WHEN** o fzf foi instalado da release em `~/.local/bin` e se corre `server-shell uninstall fzf`
 - **THEN** o `~/.local/bin/fzf` deixa de existir e o estado deixa de ter o fzf
+
+#### Scenario: Ferramenta de release em árvore
+- **WHEN** o neovim foi instalado da release e se corre `server-shell uninstall neovim`
+- **THEN** o `~/.local/bin/nvim` e a `~/.local/lib/neovim` deixam de existir e o estado deixa de ter o neovim
 
 #### Scenario: Ferramenta do apt
 - **WHEN** o ripgrep foi instalado pelo apt e se corre `server-shell uninstall ripgrep`
