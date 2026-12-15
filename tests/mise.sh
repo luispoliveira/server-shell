@@ -30,6 +30,20 @@ for c in apt-get apt-cache; do
   chmod 755 "$TMP/aptstub/$c"
 done
 
+# --- mise without privileges (first: no libatomic1 on the image yet) -----------------
+
+h=$(seeded_home nosudo)
+out=$(as_nosudo "$h" "PATH=$TMP/aptstub:\$PATH SERVER_SHELL_REPO=$SRC sh $SRC/tools/install.sh --with mise" 2>&1); rc=$?
+check "nosudo --with mise: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "nosudo: mise in ~/.local/bin" [ -x "$h/.local/bin/mise" ]
+check "nosudo: no apt command runs" [ ! -e "$h/apt-called" ]
+# libatomic1 (Node 26's prebuilt binary needs it): only a warning with the admin's command
+check "nosudo: libatomic1 missing before any root install" eval '! dpkg -s libatomic1 >/dev/null 2>&1'
+check "nosudo: warning with apt-get install libatomic1" eval 'out_has "warning: .*apt-get install libatomic1"'
+check "nosudo: mise in the state" eval 'state | grep -q "^component	mise	"'
+check "nosudo: no package line for mise" eval '! state | grep -q "^package	mise	"'
+
 # --- dev profile, mise from the catalog release (root) ----------------------------
 
 sources_before=$(ls -A /etc/apt/sources.list.d 2>/dev/null)
@@ -49,6 +63,8 @@ check "root --profile dev: lazygit and mise among them" eval 'state | grep -q "^
 check "root: mise in ~/.local/bin" [ -x "$h/.local/bin/mise" ]
 check "root: state has mise from the release at the pinned version" \
   grep -qxF "$(printf 'component\tmise\trelease\t%s' "$pinned")" "$h/.local/state/server-shell/state"
+check "root: libatomic1 installed" eval 'dpkg -s libatomic1 >/dev/null 2>&1'
+check "root: state has the package line for libatomic1" grep -qxF "$(printf 'package\tmise\tlibatomic1')" "$h/.local/state/server-shell/state"
 check "root: no apt source added" [ "$(ls -A /etc/apt/sources.list.d 2>/dev/null)" = "$sources_before" ]
 root_home=$h
 
@@ -58,13 +74,13 @@ root_home=$h
 mx() { (cd "$h" && HOME=$h "$h/.local/bin/mise" exec -- "$@"); }
 check "config: ~/.config/mise/config.toml links profile/mise.toml" \
   [ "$(readlink "$h/.config/mise/config.toml")" = "$h/.local/share/server-shell/profile/mise.toml" ]
-check "runtimes: node is 24.x" eval 'mx node --version | grep -q "^v24\."'
-check "runtimes: python is 3.14.x" eval 'mx python --version | grep -q "^Python 3\.14\."'
+check "runtimes: node is 26.x" eval 'mx node --version | grep -q "^v26\."'
+check "runtimes: python is 3.15.x" eval 'mx python --version | grep -q "^Python 3\.15\."'
 
 # activation in the .zshrc; "offline" through a proxy nobody listens on
 case "$(zi 'command -v node' 2>/dev/null)" in "$h/.local/share/mise/"*) act=1 ;; *) act= ;; esac
 check "zsh: node from ~/.local/share/mise" [ -n "$act" ]
-check "zsh: node 24 in the interactive zsh" eval 'zi "node --version" 2>/dev/null | grep -q "^v24\."'
+check "zsh: node 26 in the interactive zsh" eval 'zi "node --version" 2>/dev/null | grep -q "^v26\."'
 err=$(cd "$h" && HOME=$h zsh -i -c exit 2>&1 >/dev/null)
 check "zsh with mise: empty stderr" [ -z "$err" ]
 [ -z "$err" ] || printf '%s\n' "$err"
@@ -75,7 +91,16 @@ check "zsh with mise, no network: exit 0 and empty stderr" eval '[ "$rc" -eq 0 ]
 rm -rf "$h/.local/share/mise/installs"
 out=$(ss update 2>&1); rc=$?
 check "update without runtimes: exit 0" [ "$rc" -eq 0 ]
-check "update without runtimes: node 24 again" eval 'mx node --version | grep -q "^v24\."'
+check "update without runtimes: node 26 again" eval 'mx node --version | grep -q "^v26\."'
+
+# a machine with the previous runtimes (Node 24, Python 3.14): update moves to the new ones
+# and keeps the old ones in ~/.local/share/mise; installed from / so no project config applies
+(cd / && HOME=$h "$h/.local/bin/mise" install node@24 python@3.14 >/dev/null 2>&1)
+out=$(ss update 2>&1); rc=$?
+check "previous runtimes, update: exit 0" [ "$rc" -eq 0 ]
+check "previous runtimes, update: node 26 in the interactive zsh" eval 'zi "node --version" 2>/dev/null | grep -q "^v26\."'
+check "previous runtimes, update: python 3.15 in the interactive zsh" eval 'zi "python --version" 2>/dev/null | grep -q "^Python 3\.15\."'
+check "previous runtimes, update: node 24 kept in ~/.local/share/mise" eval 'ls -d "$h"/.local/share/mise/installs/node/24* >/dev/null 2>&1'
 
 h=$(seeded_home root)
 mkdir -p "$h/.config/mise"
@@ -88,6 +113,7 @@ out=$(PATH="$TMP/fakemise:$PATH" inst --with mise 2>&1); rc=$?
 check "runtimes fail: exit 0" [ "$rc" -eq 0 ]
 check "runtimes fail: warning about the mise runtimes" eval 'out_has "warning: .*mise"'
 check "runtimes fail: mise still in the state" eval 'state | grep -q "^component	mise	"'
+check "libatomic1 already present: no package line for mise" eval '! state | grep -q "^package	mise	"'
 check "own config: kept in a backup recorded in the state" \
   eval '[ "$(cat "$h"/.config/mise/config.toml-*)" = mine ] && state | grep -q "^backup	$h/.config/mise/config.toml	"'
 backups() { find "$h/.config/mise" -name "config.toml-*" | wc -l; }
@@ -111,14 +137,8 @@ check "uninstall mise: config symlink gone" eval '[ ! -e "$h/.config/mise/config
 check "uninstall mise: runtimes kept in ~/.local/share/mise" [ -d "$h/.local/share/mise/installs/node" ]
 check "uninstall mise: output names ~/.local/share/mise" out_has '\.local/share/mise'
 check "uninstall mise: state has no mise" eval '! state | grep -q "^component	mise	"'
-
-# --- mise without privileges ------------------------------------------------------
-
-h=$(seeded_home nosudo)
-out=$(as_nosudo "$h" "PATH=$TMP/aptstub:\$PATH SERVER_SHELL_REPO=$SRC sh $SRC/tools/install.sh --with mise" 2>&1); rc=$?
-check "nosudo --with mise: exit 0" [ "$rc" -eq 0 ]
-[ "$rc" -eq 0 ] || printf '%s\n' "$out"
-check "nosudo: mise in ~/.local/bin" [ -x "$h/.local/bin/mise" ]
-check "nosudo: no apt command runs" [ ! -e "$h/apt-called" ]
+check "uninstall mise: libatomic1 still installed" eval 'dpkg -s libatomic1 >/dev/null 2>&1'
+check "uninstall mise: apt-get remove has libatomic1" eval 'printf "%s\n" "$out" | grep "apt-get remove" | grep -qw libatomic1'
+check "uninstall mise: no package line left" eval '! state | grep -q "^package	mise	"'
 
 if [ "$FAILS" -eq 0 ]; then echo "OK: mise"; else echo "FAILED: $FAILS"; exit 1; fi

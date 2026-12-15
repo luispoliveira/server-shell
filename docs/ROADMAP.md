@@ -28,9 +28,9 @@ O que mudou, ou vai mudar, e afeta o instalador:
   - O instalador tem de verificar a versão disponível e, se for antiga, descarregar o binário da release no GitHub.
 - **Nomes diferentes no Debian/Ubuntu.** O `bat` instala-se como `batcat` e o `fd` como `fdfind`. É preciso criar symlinks em `~/.local/bin`.
 - **Runtimes.**
-  - **Node:** o 20 já está em EOL; o 22 chega a EOL em abril de 2027; o 24 é LTS. O default deve ser o LTS mais recente, via mise.
+  - **Node:** o 20 já está em EOL; o 22 chega a EOL em abril de 2027; o 24 está em manutenção e o 26 é o LTS ativo desde outubro de 2026 (EOL em abril de 2029). A partir do 27 sai uma major por ano e todas passam a LTS em outubro. O default deve ser o LTS mais recente, via mise.
   - **PHP:** o 8.1 já está em EOL e o 8.2 deixa de ter correções de segurança no fim de 2026. Os defaults devem ser o 8.4/8.5.
-  - **Python:** o 3.10 chega a EOL em outubro de 2026.
+  - **Python:** o 3.10 chega a EOL em outubro de 2026; o 3.15 saiu em outubro de 2026.
 - **Locale.** O `.zshrc` atual força `LC_ALL=en_US.UTF-8`. Em imagens Debian/Ubuntu mínimas esse locale não está gerado. O zsh arranca sem avisos (verificado em Debian 13, Ubuntu 24.04 e 26.04), mas o `LC_ALL` fica a apontar para um locale que não existe, e outros programas podem avisar ou cair para `C`. A correção é usar `C.UTF-8` quando `en_US.UTF-8` não existir.
 - **`curl | sh`.** O stdin é o pipe do `curl`, por isso o menu tem de ler de `/dev/tty`. Além disso, todo o script deve ficar dentro de uma função `main` chamada na última linha, para que um download incompleto não execute metade do script.
 - **oh-my-zsh.** Para usar 3 plugins, carrega centenas de ficheiros. O antidote gera um bundle estático e o arranque fica bem mais rápido. O starship funciona igual em zsh e bash, em Linux e macOS.
@@ -83,7 +83,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 | CLI | fzf | apt se ≥ 0.48, senão release | brew | | ✓ | ✓ |
 | CLI | ripgrep, fd, bat, jq | apt (+ symlinks `fd`/`bat`) | brew | | ✓ | ✓ |
 | CLI | eza, zoxide, btop | apt (24.04+/Debian 13), senão release | brew | | ✓ | ✓ |
-| Dev | mise + Node 24, Python 3.14 | release → `~/.local/bin` | brew | | | ✓ |
+| Dev | mise + Node 26, Python 3.15 | release → `~/.local/bin` | brew | | | ✓ |
 | Dev | Docker + compose v2 | pacotes da distro (`docker.io`, + `docker-cli` no Debian 13, + compose v2) | Docker Desktop (nada instalado) | | | ✓ |
 | Editor | Neovim ≥ 0.11 + config mínima | apt onde é ≥ 0.11 (Ubuntu 26.04), senão release em árvore → `~/.local/lib/neovim` | brew | | | ✓ |
 | Editor | tmux + config (com OSC52 para copiar para o clipboard local via SSH) | apt | brew | | ✓ | ✓ |
@@ -139,7 +139,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 ### Fase 5: manutenção (out – dez 2027)
 
 - [ ] Adicionar o Debian 14 ao CI quando sair, e retirar o Ubuntu 22.04.
-- [ ] Rever os defaults de runtimes. O Node 22 chega a EOL em abril de 2027, por isso o default passa a ser o LTS seguinte.
+- [x] Rever os defaults de runtimes: o `profile/mise.toml` passa a Node 26 (LTS ativo desde out. 2026) e Python 3.15, ambos com build pré-compilado no mise. Em Debian/Ubuntu, o mise instala o `libatomic1`, de que o Node 26 precisa e que falta nas imagens slim. Um `update` ativa-os e deixa as versões anteriores em `~/.local/share/mise`. _(change `runtimes-bump`)_
 - [ ] Workflow agendado (mensal) que corre o install contra as imagens mais recentes e verifica se o apt já tem versões suficientes para deixar de descarregar releases.
 
 ## Fora de âmbito

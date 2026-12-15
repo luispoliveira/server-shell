@@ -46,7 +46,7 @@ zsh, antidote and the `.zshrc` are always installed. On top of that you pick a p
 |---------|------------|
 | `minimal` (default) | starship |
 | `server` | minimal + fzf, ripgrep (`rg`), fd, bat, eza, zoxide (`z`), btop, jq, delta, ncdu, lnav, lazydocker, tmux, and the zsh plugins fzf-tab and zsh-history-substring-search |
-| `dev` | server + lazygit, mise (with Node 24 and Python 3.14), neovim, docker |
+| `dev` | server + lazygit, mise (with Node 26 and Python 3.15), neovim, docker |
 
 Optional, in no profile (tick them in the menu or use `--with`): atuin, gh, mosh, dust, duf, yazi, yq, sd, tealdeer (`tldr`), xh, doggo, mtr, hyperfine, dive, trash-cli, and lazygit outside `dev`. A component that needs another one brings it along (fzf-tab needs fzf).
 
@@ -118,7 +118,9 @@ Never edit `~/.zshrc`: it is a link into the clone and is replaced on update.
 
 ### Runtimes (mise)
 
-With mise (`dev` profile, or `--with mise`), the runtime versions come from `profile/mise.toml` in the clone, linked as `~/.config/mise/config.toml`: Node 24 and Python 3.14, each at its latest patch. mise itself comes from Homebrew on macOS and from its pinned GitHub release in `~/.local/bin` on Debian/Ubuntu (never apt). The install runs `mise install`; if that fails (no network, for example) it only warns, and `server-shell update` tries again.
+With mise (`dev` profile, or `--with mise`), the runtime versions come from `profile/mise.toml` in the clone, linked as `~/.config/mise/config.toml`: Node 26 and Python 3.15, each at its latest patch. mise itself comes from Homebrew on macOS and from its pinned GitHub release in `~/.local/bin` on Debian/Ubuntu (never apt). The install runs `mise install`; if that fails (no network, for example) it only warns, and `server-shell update` tries again. On Debian/Ubuntu, Node 26 needs the `libatomic1` package, which minimal `-slim` images lack: with root or `sudo` the installer installs it (and `uninstall mise` prints the `apt-get remove` line for it, without removing it); without them it warns and an administrator has to run `sudo apt-get install libatomic1`.
+
+When `profile/mise.toml` moves to a new version, the next `server-shell update` installs it and makes it the active one. The previous versions stay in `~/.local/share/mise` but are no longer active, and global npm/pip packages installed with them do not carry over: install them again.
 
 A project pins its own versions with `mise use node@22` in its directory. Do not run `mise use -g`: it writes into the clone through the link, and `update` then stops (`server-shell doctor` warns about it; `git -C ~/.local/share/server-shell checkout -- profile/mise.toml` undoes it).
 
