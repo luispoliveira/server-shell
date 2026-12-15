@@ -3,30 +3,38 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
 
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: for f in tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done
-      - run: shellcheck -s sh -x tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh
+      - run: for f in tools/install.sh tools/pin tools/apt-report bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done
+      - run: shellcheck -s sh -x tools/install.sh tools/pin tools/apt-report bin/server-shell lib/*.sh components/*.sh tests/*.sh
 
   install:
     needs: lint
     runs-on: ubuntu-latest
+    # debian:testing only on the monthly/manual runs, and its failures do not fail the run
+    continue-on-error: ${{ matrix.base == 'debian:testing-slim' }}
     strategy:
       fail-fast: false
       matrix:
-        base: ["debian:13-slim", "ubuntu:24.04", "ubuntu:26.04"]
+        base: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["debian:13-slim","ubuntu:24.04","ubuntu:26.04","debian:testing-slim"]' || '["debian:13-slim","ubuntu:24.04","ubuntu:26.04"]') }}
     env:
       BASE: ${{ matrix.base }}
     steps:
       - uses: actions/checkout@v5
       - run: docker build --build-arg BASE="$BASE" -t server-shell:test .
       - run: docker build --build-arg BASE="$BASE" --target nosudo -t server-shell:nosudo .
+      - name: apt report (scheduled and manual runs)
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: docker run --rm --entrypoint sh server-shell:nosudo /src/tools/apt-report >> "$GITHUB_STEP_SUMMARY"
       - name: image is the requested distro
-        run: test "$(docker run --rm --entrypoint sh server-shell:test -c '. /etc/os-release; echo $ID:$VERSION_ID')" = "${BASE%-slim}"
+        run: test "$(docker run --rm --entrypoint sh server-shell:test -c '. /etc/os-release; echo $ID:${VERSION_ID:-testing}')" = "${BASE%-slim}"
       - run: docker run --rm --entrypoint zsh server-shell:test -n /src/profile/.zshrc
       - name: idempotence as root
         run: docker run --rm --entrypoint sh server-shell:test /src/tests/idempotence.sh

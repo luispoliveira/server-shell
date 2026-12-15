@@ -146,6 +146,17 @@ For maintainers: `tools/pin <tool> <version>` downloads the release for x86_64 a
 tools/pin fzf 0.77.0
 ```
 
+## Check what apt offers
+
+For maintainers: `tools/apt-report` prints, for the Debian/Ubuntu it runs on, a markdown table of every catalog tool: its apt package, the apt candidate, the minimum and pinned versions, and the source the installer would pick there with root or `sudo` (apt or the release). It also flags a tool the catalog never takes from apt (`-`) when apt now has a package with that name, to review by hand. It only refreshes the apt lists: it never edits the catalog or installs anything. Run it in a test image:
+
+```sh
+docker build --target nosudo . -t server-shell:nosudo
+docker run --rm --entrypoint sh server-shell:nosudo /src/tools/apt-report
+```
+
+CI runs it once a month (and on a manual run) against the latest images, including `debian:testing`, and puts each table in the job summary. GitHub turns off scheduled workflows after 60 days without activity in the repository and emails about it: turn the workflow back on in the Actions tab.
+
 ## Install from a fork, branch or checkout
 
 `SERVER_SHELL_REPO` sets where the code is cloned from (a git URL or a local repo path):

@@ -12,6 +12,7 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 - `catalog.txt`: catálogo de ferramentas, uma por linha, 13 campos separados por `|` (nome, comando, perfis, apt, versão mínima, brew, versão, URL com `{version}`/`{arch}`, nomes das arquiteturas, binário no arquivo, sha256 x86_64/aarch64, descrição). Cada linha é um componente selecionável; perfis vazios = opcional. O binário com a marca `tree:` (`tree:nvim-linux-{arch}/bin/nvim`, tem de acabar em `/bin/<comando>`) é uma release em árvore: a diretoria dois níveis acima vai inteira para `~/.local/lib/<nome>` e o `~/.local/bin/<comando>` é um symlink para lá.
 - `lib/catalog.sh`: lê o catálogo e instala uma ferramenta (`install_tool`): já presente com versão ≥ mínima, brew, apt ≥ mínima, ou release com sha256 em `~/.local/bin` (em árvore, `~/.local/lib/<nome>`; o `uninstall` apaga-a). Quando não consegue devolve 1 com `SKIP_REASON` e o CLI lista-a em `skipped:` (exit 0).
 - `tools/pin <nome> <versão>`: manutenção; descarrega as duas arquiteturas e imprime a linha do catálogo com os sha256, mantendo a marca `tree:` (nunca escreve no catálogo).
+- `tools/apt-report`: manutenção; numa distro Debian/Ubuntu com privilégios, imprime uma tabela markdown com, por ferramenta do catálogo, o candidato do apt, a mínima, a versão fixada e a origem que o instalador escolheria (usa o `apt_ok` de `lib/catalog.sh`), e assinala os pacotes apt novos para ferramentas com `-`. Só lê (atualiza as listas do apt). O CI corre-o nas corridas mensais/manuais e põe-no no job summary.
 - `components/`: peças que não são só um binário. `zsh.sh` e `antidote.sh` (base, com `install_*`); `fzf-tab.sh` e `history-substring-search.sh` (plugins, só metadados) declaram no topo `PROFILES="…"`, `DESCRIPTION="…"` e, se precisarem, `DEPENDS="…"` (uma linha cada, lidas com `sed` sem `source`). `starship.sh`, `tmux.sh`, `delta.sh`, `mise.sh`, `neovim.sh` e `docker.sh` só têm `configure_*`, corrido depois de a ferramenta do catálogo ficar instalada, e `unconfigure_*`, o seu inverso para o `uninstall`. O `docker.sh` instala o `docker-cli` quando o `docker.io` não traz o comando (Debian 13) e o compose v2 da distro quando falta e só acrescenta ao grupo `docker` com `y` num terminal; o `unconfigure_docker` só imprime (`apt-get remove`, `gpasswd -d`). No macOS o docker não tem brew: conta o Docker Desktop. Nomes com `-` usam `_` na função (`install_fzf_tab`).
 - `profile/.zshrc`: config zsh (plugins via bundle estático, locale, PATH, `~/.env`, aliases `us-*`, `instructor`, `rename-master`, `~/.zshrc.local` no fim). O `~/.zshrc` é um symlink para este ficheiro no clone.
 - `profile/zsh_plugins.txt`: plugins carregados antes do `compinit` (completions, `lib/` e os plugins `git`/`docker` do oh-my-zsh, sem o framework). O instalador gera dela o `~/.zsh_plugins.zsh`.
@@ -23,7 +24,7 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 - `Dockerfile`: imagem de teste (`ARG BASE`, por defeito `debian:13-slim`). O stage `base` não tem zsh e transforma a working tree num repo git em `/src`; o stage `nosudo` tem zsh, `unzip` e `bzip2` instalados pelo "admin"; o stage final instala o perfil `server` como root.
 - `tests/macos.sh`: instalação completa + 2.ª corrida no macOS, numa HOME descartável; corre num Mac ou no job `macos` do CI, nunca em Docker.
 - `tests/bootstrap.sh`, `tests/profile.sh`, `tests/idempotence.sh`, `tests/selection.sh`, `tests/catalog.sh`, `tests/lifecycle.sh`, `tests/mise.sh`, `tests/neovim.sh`, `tests/docker.sh`: cenários do instalador, comportamento do shell instalado, instalação completa do perfil `server` + 2.ª corrida idempotente (origens no estado, nada reinstalado), seleção (flags, env vars, menu num pty via `script`), catálogo (pin, formato, origem de cada ferramenta, versão fixada, saltados, tmux/delta), ciclo de vida (`list`, `doctor`, `uninstall`, migração do oh-my-zsh, `update`) mise (release, config, runtimes, falha, ativação, uninstall; precisa de rede) neovim (origem por distro, release em árvore, config, opções, OSC52, backup, uninstall; precisa de rede) e docker (pacotes da distro, compose v2, grupo com pergunta, uninstall, 2.ª corrida; precisa de rede, só o cliente, sem `dockerd`). Helpers partilhados em `tests/helpers.sh`.
-- `.github/workflows/ci.yml`: shellcheck e matriz Debian 13 / Ubuntu 24.04 / Ubuntu 26.04 em cada push e PR.
+- `.github/workflows/ci.yml`: shellcheck e matriz Debian 13 / Ubuntu 24.04 / Ubuntu 26.04 em cada push e PR. Também corre no dia 1 de cada mês (`schedule`) e à mão (`workflow_dispatch`), com o `debian:testing` a mais (não bloqueante) e o `tools/apt-report` no job summary.
 - `package.json`: só tem scripts `docker:*`, sem dependências.
 
 ## Regras
@@ -43,8 +44,8 @@ Fork de `beeman/server-shell`; o `origin` é `luispoliveira/server-shell`.
 Corre antes de dares uma mudança por concluída:
 
 ```sh
-for f in tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done   # sintaxe POSIX
-shellcheck -s sh -x tools/install.sh tools/pin bin/server-shell lib/*.sh components/*.sh tests/*.sh   # bloqueante no CI (0.9.0, ver koalaman/shellcheck:v0.9.0)
+for f in tools/install.sh tools/pin tools/apt-report bin/server-shell lib/*.sh components/*.sh tests/*.sh; do sh -n "$f" || exit 1; done   # sintaxe POSIX
+shellcheck -s sh -x tools/install.sh tools/pin tools/apt-report bin/server-shell lib/*.sh components/*.sh tests/*.sh   # bloqueante no CI (0.9.0, ver koalaman/shellcheck:v0.9.0)
 zsh -n profile/.zshrc                                   # sintaxe zsh
 docker build . -t server-shell:test                     # BASE=debian:13-slim por defeito; --build-arg BASE=ubuntu:24.04 (ou 26.04)
 docker build --target nosudo . -t server-shell:nosudo   # mesma BASE, para a instalação sem sudo
@@ -55,6 +56,7 @@ docker run --rm --entrypoint sh server-shell:test /src/tests/bootstrap.sh       
 docker run --rm --entrypoint sh server-shell:test /src/tests/profile.sh                         # plugins, prompt, locale, overrides
 docker run --rm --entrypoint sh server-shell:test /src/tests/selection.sh                       # perfis, flags, env vars, menu
 docker run --rm --entrypoint sh server-shell:nosudo /src/tests/catalog.sh                       # catálogo, como root numa imagem sem instalação
+docker run --rm --entrypoint sh server-shell:nosudo /src/tools/apt-report                       # relatório do apt da distro (rede), como no job mensal
 docker run --name withmise --entrypoint sh server-shell:nosudo -c 'SERVER_SHELL_REPO=/src sh /src/tools/install.sh --with mise' && docker commit withmise server-shell:mise && docker rm withmise   # imagem com o mise, para o passo seguinte
 docker run --rm --network none --entrypoint sh server-shell:mise -c 'err=$(zsh -i -c exit 2>&1 >/dev/null) && test -z "$err"'   # arranque offline com o mise
 docker run --rm --entrypoint sh server-shell:nosudo /src/tests/mise.sh                          # mise, Node e Python (rede), como root numa imagem sem instalação; nosudo via su

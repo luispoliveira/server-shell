@@ -63,6 +63,37 @@ out=$(sh "$R/tools/pin" treebad 1.2.3 2>&1); rc=$?
 check "pin tree: binary missing in one arch fails and names it" eval 'exited_nonzero && out_has aarch64'
 check "pin tree: the message names the binary without the tree: mark" eval 'out_has "tg-1.2.3/bin/tg is not in" && ! out_has "tree:"'
 
+# --- tools/apt-report (apt lists from the network; real packages present in every distro) ---
+R=$(repo_copy)
+cat > "$R/catalog.txt" <<'EOF'
+# test catalog
+aptok|aptok||bash||-|1.0.0||||||apt, no minimum
+aptold|aptold||bash|999|-|1.0.0||||||apt below the minimum
+nopkg|nopkg||server-shell-no-such-pkg||-|1.0.0||||||no apt package
+bash|bash||-||-|1.0.0||||||not in the catalog, but apt has it
+EOF
+before=$(cksum < "$R/catalog.txt")
+dpkg_before=$(dpkg -l)
+out=$(sh "$R/tools/apt-report" 2>&1); rc=$?
+# row TOOL: the table row of TOOL
+row() { printf '%s\n' "$out" | grep "^| $1 |"; }
+check "apt-report: exit 0" [ "$rc" -eq 0 ]
+# shellcheck source=/dev/null
+check "apt-report: title has the distro" out_has "$(. /etc/os-release && echo "$PRETTY_NAME")"
+check "apt-report: apt without a minimum is origin apt" eval 'row aptok | grep -q "| apt |"'
+check "apt-report: apt row shows the candidate" eval 'row aptok | grep -q "^| aptok | bash | [0-9]"'
+check "apt-report: apt below the minimum is release, apt < min" eval 'row aptold | grep -q "| release | apt < min"'
+check "apt-report: missing package is release, no apt package" eval 'row nopkg | grep -q "| release | no apt package"'
+check "apt-report: no package in the catalog is release, not in catalog" eval 'row bash | grep -q "| release | not in catalog"'
+check "apt-report: flags the apt package with its candidate for review" eval 'row bash | grep -q "apt has bash [0-9][^ ]*: review"'
+check "apt-report: catalog unchanged" [ "$(cksum < "$R/catalog.txt")" = "$before" ]
+check "apt-report: installed packages unchanged" [ "$(dpkg -l)" = "$dpkg_before" ]
+# without root or sudo apt is never an option: the report would be false, so it refuses
+hn=$(nosudo_home)
+out=$(as_nosudo "$hn" "sh $R/tools/apt-report" 2>&1); rc=$?
+check "apt-report without privileges: fails" [ "$rc" -ne 0 ]
+check "apt-report without privileges: says it needs root or sudo" out_has "needs root or sudo"
+
 # --- catalog.txt format (offline) ---
 C="$SRC/catalog.txt"
 lines() { grep -v '^#' "$C" | grep .; }

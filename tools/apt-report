@@ -1,0 +1,48 @@
+#!/bin/sh
+# Maintenance: prints a markdown table of where each catalog tool would come from on this
+# Debian/Ubuntu (apt or the pinned release), with the apt candidate next to the minimum.
+# Read-only: refreshes the apt lists, never installs nor edits catalog.txt. Needs root or sudo.
+#   docker run --rm --entrypoint sh server-shell:nosudo /src/tools/apt-report
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=lib/common.sh
+. "$ROOT/lib/common.sh"
+# shellcheck source=lib/catalog.sh
+. "$ROOT/lib/catalog.sh"
+
+detect_os
+[ "$OS_ID" != macos ] || die "apt-report runs on Debian/Ubuntu only"
+has_priv || die "apt-report needs root or sudo (without them apt is never an option)"
+apt_update_once >&2
+
+# candidate PKG: apt's candidate version, or "-"
+candidate() {
+  v=$(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: //p')
+  case "$v" in '' | '(none)') echo - ;; *) echo "$v" ;; esac
+}
+
+# shellcheck source=/dev/null
+printf '## apt report: %s\n\n' "$(. /etc/os-release && echo "$PRETTY_NAME")"
+echo '| tool | apt package | apt candidate | minimum | pinned | origin | note |'
+echo '|------|-------------|---------------|---------|--------|--------|------|'
+for name in $(cat_names); do
+  cat_load "$name"
+  cand=-
+  [ "$c_apt" = - ] || cand=$(candidate "$c_apt")
+  if apt_ok; then
+    origin=apt note=
+  else
+    origin=release
+    if [ "$c_apt" = - ]; then
+      note="not in catalog"
+      pkg_available "$name" && note="$note; apt has $name $(candidate "$name"): review"
+    elif [ "$cand" = - ]; then
+      note="no apt package"
+    else
+      note="apt < min"
+    fi
+  fi
+  printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$name" "$c_apt" "$cand" "${c_min:--}" \
+    "${c_version:--}" "$origin" "$note"
+done
