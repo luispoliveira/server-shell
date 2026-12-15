@@ -49,7 +49,7 @@
 ## 5. macOS, CI e docs
 
 - [x] 5.1 `tests/macos.sh`: `--with mise` instala o mise pelo brew, deixa o `node --version` em `v24.` no zsh interativo e o uninstall preserva `~/.local/share/mise`. Verificar num Mac ou no job `macos`.
-- [ ] 5.2 `.github/workflows/ci.yml`: passo `docker run --rm --entrypoint sh server-shell:nosudo /src/tests/mise.sh` na matriz. Verificar que o workflow corre verde.
+- [x] 5.2 `.github/workflows/ci.yml`: passo `docker run --rm --entrypoint sh server-shell:nosudo /src/tests/mise.sh` na matriz. Verificar que o workflow corre verde. _(Run 49536172219: os jobs das três distros e os passos do mise ficaram verdes. O job `macos` não arrancou por falta de runners do GitHub, e o `tests/macos.sh` passou localmente.)_
 - [x] 5.3 Docs:
   - `README.md`: o mise no perfil `dev`, o `profile/mise.toml`, como mudar versões (`~/.config/mise/config.toml` é um symlink; versões próprias com `mise use` num projeto) e o uninstall que deixa `~/.local/share/mise`;
   - `CLAUDE.md`: estrutura (`components/mise.sh`, `profile/mise.toml`, `tests/mise.sh`) e o comando de validação novo;
