@@ -58,7 +58,10 @@ jobs:
 
   macos:
     needs: lint
-    runs-on: macos-latest
+    # ponytail: Intel, since hosted arm64 macOS jobs time out in the queue (capacity, since
+    # Nov 2026); back to macos-latest once GitHub adds Mac capacity (Jan-Feb 2027).
+    # Apple Silicon stays covered by running tests/macos.sh on a Mac.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - run: sh tests/macos.sh

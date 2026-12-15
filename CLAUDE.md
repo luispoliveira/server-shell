@@ -67,7 +67,7 @@ docker run --rm -it server-shell:test                   # shell interativo para 
 sh tests/macos.sh                                       # só num Mac com Homebrew: HOME descartável, faz brew install das ferramentas do perfil server, depois update, uninstall e reinstalação
 ```
 
-O `Dockerfile` faz commit da working tree (alterações por commitar incluídas) num repo em `/src` e instala com `SERVER_SHELL_REPO=/src`, por isso testa a working tree e não o que está no GitHub. O CI (`.github/workflows/ci.yml`) corre estes mesmos comandos nas três distros, e o `tests/macos.sh` num runner `macos-latest`.
+O `Dockerfile` faz commit da working tree (alterações por commitar incluídas) num repo em `/src` e instala com `SERVER_SHELL_REPO=/src`, por isso testa a working tree e não o que está no GitHub. O CI (`.github/workflows/ci.yml`) corre estes mesmos comandos nas três distros, e o `tests/macos.sh` num runner `macos-15-intel` (o arm64 hospedado fica na fila até ser cancelado; volta ao `macos-latest` quando o GitHub tiver capacidade). O Apple Silicon testa-se a correr o `tests/macos.sh` num Mac.
 
 ## Git
 
