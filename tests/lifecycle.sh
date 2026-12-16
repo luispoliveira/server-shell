@@ -276,7 +276,8 @@ check "oh-my-zsh, no terminal, no --yes: a warning" out_has "oh-my-zsh"
 omz_home
 f=$(mktemp); chmod 755 "$f"
 printf 'cd %s && HOME=%s SERVER_SHELL_REPO=%s sh %s/tools/install.sh --profile minimal\n' "$h" "$h" "$SRC" "$SRC" > "$f"
-out=$(printf 'n\nn\n' | script -qec "sh $f" /dev/null 2>&1); rc=$?
+# n to oh-my-zsh, n to chsh, Enter (none) to the environment question
+out=$(printf 'n\nn\n\n' | script -qec "sh $f" /dev/null 2>&1); rc=$?
 check "oh-my-zsh, terminal, answer n: asked" out_has "oh-my-zsh.*\[y/N\]"
 check "oh-my-zsh, terminal, answer n: left as is" omz_kept
 

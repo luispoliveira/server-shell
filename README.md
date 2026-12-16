@@ -65,7 +65,10 @@ curl -fsSL …/tools/install.sh | sh -s -- --without starship
 | `--profile minimal\|server\|dev` | `SERVER_SHELL_PROFILE` | Start from this profile (default: `minimal` on the first install, none after). |
 | `--with a,b` | `SERVER_SHELL_WITH` | Add these components. |
 | `--without a,b` | `SERVER_SHELL_WITHOUT` | Leave these components out. |
-| `--yes` | `SERVER_SHELL_YES=1` | Ask nothing; `chsh` is skipped and its command printed. |
+| `--env name` | `SERVER_SHELL_ENV` | Write `SERVER_SHELL_ENV=name` to `~/.env` (the line is replaced or added): the environment shown in the prompt. Letters, digits, `.`, `_` and `-`. |
+| `--yes` | `SERVER_SHELL_YES=1` | Ask nothing; `chsh` is skipped and its command printed, and the environment question is not asked. |
+
+At a terminal, when `~/.env` has no `SERVER_SHELL_ENV` and neither `--env` nor the env var is given, the install ends by asking the server's environment: none (Enter), `prod`, `staging`, `dev` or another name. `update` never asks, and `uninstall` never touches `~/.env`.
 
 A flag wins over its env var. With no terminal and no options, the first install applies the `minimal` profile; on a machine already installed, a run without `--profile` adds nothing from a profile (only what `--with` names), so running the install command again never brings back a component you left out.
 
@@ -112,6 +115,8 @@ Never edit `~/.zshrc`: it is a link into the clone and is replaced on update.
 
 - `~/.zshrc.local`: your own aliases and settings, loaded last, so it can override anything.
 - `~/.env`: per-server values and secrets, loaded at startup. Never commit it.
+- The prompt is `[user@host] /v/log (branch *) $`, plain ASCII: the directory fish-style (parent directories cut to one letter), the git branch with ` *` for uncommitted changes. Only when they apply: `+2 -1` commits ahead/behind the upstream and `MERGING` or `REBASING 2/5` inside the parentheses, then `[130]` after a failed command, `took 12s` after one that ran 5 seconds or more and `%1` with background jobs.
+- `SERVER_SHELL_ENV=prod` in `~/.env`: the server's environment, shown upper-case after the host (`[deploy@web01 PROD] /v/log $`). `prod` or `production` in bold red, any other name (`staging`, `dev`, `client-x`) in yellow. The installer can write it for you (see `--env`); a change shows in a new shell (`exec zsh`).
 - `INSTRUCTOR=1`: start with a bare `$ ` prompt and no autosuggestions (or run `instructor`).
 - `~/.tmux.conf.local`: your own tmux settings, loaded after `profile/tmux.conf`.
 - `~/.gitconfig`: settings written after the delta `include.path` win over `profile/delta.gitconfig`.

@@ -204,12 +204,13 @@ check "--yes in a terminal: prints the chsh command" out_has "chsh -s"
 check "--yes in a terminal: minimal applied" state_has starship
 
 h=$(seeded_home root)
-out=$(tty_run root "$h" 'n\n' "sh $CLI install --profile server" 2>&1); rc=$?
+out=$(tty_run root "$h" 'n\n\n' "sh $CLI install --profile server" 2>&1); rc=$?
 check "terminal with --profile: no menu" sh -c '! printf "%s" "$1" | grep -qi profile' _ "$out"
 
-# Enter (minimal), toggle 1 (starship) off, Enter; then "n" to the chsh question
+# Enter (minimal), toggle 1 (starship) off, Enter; "n" to the chsh question, Enter to the
+# environment one (a pty does not reliably pass end of input to /dev/tty: answer every question)
 h=$(seeded_home nosudo)
-out=$(tty_run nosudo "$h" "\\n$STAR\\n\\nn\\n" "sh $CLI install" 2>&1); rc=$?
+out=$(tty_run nosudo "$h" "\\n$STAR\\n\\nn\\n\\n" "sh $CLI install" 2>&1); rc=$?
 check "menu, starship off: exit 0" [ "$rc" -eq 0 ]
 [ "$rc" -eq 0 ] || printf '%s\n' "$out"
 check "menu, starship off: no starship binary" [ ! -e "$h/.local/bin/starship" ]
@@ -247,7 +248,7 @@ check "menu, no input at all: nothing installed" not_installed
 
 # starship already installed in this HOME: shown as installed and cannot be unticked
 h=$installed_home
-out=$(tty_run root "$h" "\\n$STAR\\n\\nn\\n" "sh $CLI install" 2>&1); rc=$?
+out=$(tty_run root "$h" "\\n$STAR\\n\\nn\\n\\n" "sh $CLI install" 2>&1); rc=$?
 check "menu, installed component: marked installed" out_has "(installed)"
 check "menu, installed component: points to uninstall" out_has uninstall
 check "menu, installed component: still in the state" state_has starship
@@ -256,10 +257,78 @@ check "menu, installed component: link kept" [ "$(readlink "$h/.config/starship.
 # chsh accepted: the state keeps the previous login shell (changes root's shell, put back)
 prev=$(getent passwd root | cut -d: -f7)
 h=$(seeded_home root)
-out=$(tty_run root "$h" 'y\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
+out=$(tty_run root "$h" 'y\n\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
 check "chsh accepted: exit 0" [ "$rc" -eq 0 ]
 check "chsh accepted: state records the previous shell" grep -qxF "$(printf 'shell\t%s' "$prev")" "$h/.local/state/server-shell/state"
 usermod -s "$prev" root
+
+# --- server environment in ~/.env --------------------------------------------------
+
+envfile_is() { [ "$(cat "$h/.env" 2>/dev/null)" = "$1" ]; }
+no_envfile() { [ ! -e "$h/.env" ]; }
+no_env_question() { ! out_has 'environment?'; }
+
+h=$(seeded_home root)
+out=$(HOME=$h sh "$CLI" install --env prod 2>&1); rc=$?
+check "--env prod: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "--env prod: ~/.env is SERVER_SHELL_ENV=prod" envfile_is SERVER_SHELL_ENV=prod
+check "--env prod: ~/.env mode 600" [ "$(stat -c %a "$h/.env")" = 600 ]
+printf 'API_KEY=x\nexport SERVER_SHELL_ENV=dev\n' > "$h/.env"
+out=$(HOME=$h sh "$CLI" install --env prod 2>&1); rc=$?
+check "--env upsert: other lines kept, one SERVER_SHELL_ENV=prod" envfile_is "$(printf 'API_KEY=x\nSERVER_SHELL_ENV=prod')"
+only_envfile() { set -- "$h"/.env*; [ "$#" -eq 1 ]; }
+check "--env upsert: no backup of ~/.env" only_envfile
+
+h=$(seeded_home root)
+out=$(HOME=$h SERVER_SHELL_ENV=staging sh "$CLI" install 2>&1); rc=$?
+check "SERVER_SHELL_ENV=staging: ~/.env written" envfile_is SERVER_SHELL_ENV=staging
+h=$(seeded_home root)
+out=$(HOME=$h SERVER_SHELL_ENV=staging sh "$CLI" install --env prod 2>&1); rc=$?
+check "--env beats SERVER_SHELL_ENV" envfile_is SERVER_SHELL_ENV=prod
+
+h=$(mktemp -d)
+out=$(HOME=$h sh "$CLI" install --env 'prod;rm' 2>&1); rc=$?
+check "--env invalid: exit != 0" exited_nonzero
+check "--env invalid: names the value" out_has 'prod;rm'
+check "--env invalid: changes nothing" empty_dir "$h"
+
+h=$(seeded_home root)
+out=$(HOME=$h sh "$CLI" install 2>&1); rc=$?
+check "no terminal, no env: ~/.env not created" no_envfile
+
+# in a terminal: "n" to the chsh question, then the answers to the environment question
+h=$(seeded_home root)
+out=$(tty_run root "$h" 'n\n2\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
+check "env question, 2: exit 0" [ "$rc" -eq 0 ]
+[ "$rc" -eq 0 ] || printf '%s\n' "$out"
+check "env question: options listed" out_has '1) none 2) prod 3) staging 4) dev 5) other'
+check "env question, 2: ~/.env is SERVER_SHELL_ENV=prod" envfile_is SERVER_SHELL_ENV=prod
+
+h=$(seeded_home root)
+out=$(tty_run root "$h" 'n\n5\nbad;x\ncliente-x\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
+check "env question, other: invalid name asked again" out_has "invalid environment: bad;x"
+check "env question, other: ~/.env is SERVER_SHELL_ENV=cliente-x" envfile_is SERVER_SHELL_ENV=cliente-x
+
+h=$(seeded_home root)
+out=$(tty_run root "$h" 'n\n\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
+check "env question, Enter: exit 0" [ "$rc" -eq 0 ]
+check "env question, Enter: ~/.env not created" no_envfile
+
+h=$(seeded_home root)
+printf 'SERVER_SHELL_ENV=dev\n' > "$h/.env"
+out=$(tty_run root "$h" 'n\n\n' "sh $CLI install --profile minimal" 2>&1); rc=$?
+check "env already in ~/.env: no question" no_env_question
+check "env already in ~/.env: unchanged" envfile_is SERVER_SHELL_ENV=dev
+
+h=$(seeded_home root)
+out=$(tty_run root "$h" '' "sh $CLI install --yes" 2>&1); rc=$?
+check "--yes in a terminal: no env question" no_env_question
+check "--yes in a terminal: ~/.env not created" no_envfile
+
+h=$(seeded_home nosudo)
+out=$(tty_run nosudo "$h" '' "sh $CLI install --env prod" 2>&1); rc=$?
+check "--env in a terminal: component menu still shown" out_has 'profile?'
 
 [ "$FAILS" -eq 0 ] || { echo "$FAILS scenario(s) failed" >&2; exit 1; }
 echo "OK: all selection scenarios passed"

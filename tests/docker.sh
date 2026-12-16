@@ -101,7 +101,12 @@ for u in dev dev2; do
   echo "$u ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/$u"
 done
 
-hd=$(seeded_home dev)
+# with_env HOME OWNER: SERVER_SHELL_ENV already in ~/.env, so the install does not ask it.
+# The sudo of usermod would eat a typed-ahead answer meant for that question, and in a pty
+# the read would then wait forever; the environment question has its own tests (selection.sh)
+with_env() { printf 'SERVER_SHELL_ENV=dev\n' > "$1/.env"; chown "$2" "$1/.env"; }
+
+hd=$(seeded_home dev); with_env "$hd" dev
 out=$(tty_as dev "$hd" 'y\n' "install --with docker" 2>&1); rc=$?
 check "answer y: exit 0" [ "$rc" -eq 0 ]
 [ "$rc" -eq 0 ] || printf '%s\n' "$out"
@@ -111,7 +116,7 @@ check "answer y: state has group docker dev" [ "$(dline "$hd" group)" = dev ]
 check "answer y: says to log in again" out_has "log out and back in"
 check "answer y: origin apt" [ "$(dline "$hd" component)" = apt ]
 
-h2=$(seeded_home dev2)
+h2=$(seeded_home dev2); with_env "$h2" dev2
 out=$(tty_as dev2 "$h2" '\n' "install --with docker" 2>&1)
 check "Enter: dev2 not in the group" eval '! in_group dev2'
 check "Enter: no group in the state" [ -z "$(dline "$h2" group)" ]
@@ -125,7 +130,7 @@ for how in "SERVER_SHELL_NO_TTY=1 sh $CLI install --with docker" "sh $CLI instal
   check "$l: no group in the state" [ -z "$(dline "$h2" group)" ]
 done
 
-h3=$(seeded_home dev)
+h3=$(seeded_home dev); with_env "$h3" dev
 out=$(tty_as dev "$h3" '\n' "install --with docker" 2>&1)
 check "already in the group: no question or command" eval '! out_has "docker group"'
 

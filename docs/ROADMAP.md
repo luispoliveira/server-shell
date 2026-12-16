@@ -141,6 +141,7 @@ server-shell doctor            # verifica PATH, locale, versões mínimas, fonte
 - [ ] Promover o Debian 14 à matriz do CI (`debian:14-slim`) quando sair. Até lá, o forky já corre no job mensal como `debian:testing`, não bloqueante _(change `drift-check`)_. O Ubuntu 22.04 nunca esteve na matriz, por isso não há nada a retirar.
 - [x] Rever os defaults de runtimes: o `profile/mise.toml` passa a Node 26 (LTS ativo desde out. 2026) e Python 3.15, ambos com build pré-compilado no mise. Em Debian/Ubuntu, o mise instala o `libatomic1`, de que o Node 26 precisa e que falta nas imagens slim. Um `update` ativa-os e deixa as versões anteriores em `~/.local/share/mise`. _(change `runtimes-bump`)_
 - [x] Corrida mensal (e manual) do próprio `ci.yml` contra as imagens mais recentes, com o `debian:testing` não bloqueante, e o `tools/apt-report` no job summary de cada distro: a origem que o instalador escolheria (apt ou release, com o `apt_ok` do instalador) e os pacotes apt novos para ferramentas que o catálogo só tira da release. Só reporta, sem PRs automáticos. _(change `drift-check`)_
+- [x] Prompt com mais contexto, só ASCII e cada elemento só quando se aplica: ambiente do servidor (`SERVER_SHELL_ENV` no `~/.env`, `PROD` a vermelho, o resto a amarelo; o `install` pergunta-o no fim ou recebe `--env`), caminho ao estilo fish (`/v/log`), `[exit]`, `took Ns` (≥ 5 s), `%jobs`, e no git `+ahead -behind` e `MERGING`/`REBASING n/m`. _(change `prompt-context`)_
 
 ## Fora de âmbito
 

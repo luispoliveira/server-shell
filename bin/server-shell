@@ -20,9 +20,9 @@ PROFILE_NAMES="minimal server dev"
 
 usage() {
   cat >&2 <<'EOF'
-usage: server-shell install [--profile minimal|server|dev] [--with a,b] [--without a,b] [--yes]
+usage: server-shell install [--profile minimal|server|dev] [--with a,b] [--without a,b] [--env name] [--yes]
        server-shell update | uninstall [name] | list | doctor
-  env: SERVER_SHELL_PROFILE, SERVER_SHELL_WITH, SERVER_SHELL_WITHOUT, SERVER_SHELL_YES=1
+  env: SERVER_SHELL_PROFILE, SERVER_SHELL_WITH, SERVER_SHELL_WITHOUT, SERVER_SHELL_ENV, SERVER_SHELL_YES=1
 EOF
   exit 2
 }
@@ -79,6 +79,9 @@ validate() {
   for n in $with; do
     in_list "$n" "$without" && die "$n is in both --with and --without"
   done
+  if [ -n "$env_name" ] || [ -n "${e_flag:-}" ]; then
+    env_ok "$env_name" || die "invalid environment: '$env_name' (letters, digits, . _ -)"
+  fi
   resolve
   for n in $sel; do
     for d in $(meta "$n" DEPENDS); do
@@ -201,13 +204,60 @@ migrate_omz() {
   log "moved ~/.oh-my-zsh to $bak"
 }
 
+# The server environment, a line of ~/.env (sourced by zsh: only safe characters)
+env_ok() { case "$1" in '' | *[!A-Za-z0-9._-]*) return 1 ;; esac; }
+ENV_LINE='^\(export \)\{0,1\}SERVER_SHELL_ENV='
+
+# env_upsert NAME: the SERVER_SHELL_ENV line of ~/.env set to NAME, replaced or added.
+# A new ~/.env is private (600); cat > keeps the mode, owner or symlink of an existing one.
+# No backup or state line: ~/.env is the user's, and uninstall never touches it
+env_upsert() {
+  f="$HOME/.env"
+  if [ -e "$f" ]; then
+    t=$(mktemp)
+    { grep -v "$ENV_LINE" "$f" || true; printf 'SERVER_SHELL_ENV=%s\n' "$1"; } > "$t"
+    cat "$t" > "$f"
+    rm -f "$t"
+  else
+    (umask 077 && printf 'SERVER_SHELL_ENV=%s\n' "$1" > "$f")
+  fi
+  log "$f: SERVER_SHELL_ENV=$1"
+}
+
+# --env / SERVER_SHELL_ENV: always written. Otherwise asked at a terminal when ~/.env has
+# none (not with --yes, not on update); none or end of input leaves ~/.env as it is
+server_env() {
+  if [ -n "$env_name" ]; then env_upsert "$env_name"; return 0; fi
+  [ -z "$only" ] && [ "${SERVER_SHELL_YES:-}" != 1 ] && [ -z "${SERVER_SHELL_NO_TTY:-}" ] || return 0
+  ! grep -q "$ENV_LINE" "$HOME/.env" 2>/dev/null || return 0
+  (exec </dev/tty) 2>/dev/null || return 0
+  while :; do
+    printf 'server-shell: server environment? 1) none 2) prod 3) staging 4) dev 5) other [1] ' >/dev/tty
+    read -r answer </dev/tty || return 0
+    case "$answer" in
+      '' | 1) return 0 ;;
+      2) env_upsert prod; return 0 ;;
+      3) env_upsert staging; return 0 ;;
+      4) env_upsert dev; return 0 ;;
+      5) break ;;
+    esac
+  done
+  while :; do
+    printf 'server-shell: environment name: ' >/dev/tty
+    read -r answer </dev/tty || return 0
+    if env_ok "$answer"; then env_upsert "$answer"; return 0; fi
+    tty_say "server-shell: invalid environment: $answer (letters, digits, . _ -)"
+  done
+}
+
 cmd_install() {
-  profile='' with='' without='' yes='' given='' only=''
+  profile='' with='' without='' yes='' given='' only='' env_name=''
   while [ $# -gt 0 ]; do
     case "$1" in
       --profile) [ $# -ge 2 ] || usage; profile=$2 p_flag=1; shift 2 ;;
       --with) [ $# -ge 2 ] || usage; with="$with,$2" w_flag=1; shift 2 ;;
       --without) [ $# -ge 2 ] || usage; without="$without,$2" wo_flag=1; shift 2 ;;
+      --env) [ $# -ge 2 ] || usage; env_name=$2 e_flag=1; shift 2 ;;
       --yes) yes=1; shift ;;
       # internal, for update: what is installed only, no menu, no profile
       --installed-only) only=1; shift ;;
@@ -218,10 +268,11 @@ cmd_install() {
   [ -z "${p_flag:-}" ] && profile=${SERVER_SHELL_PROFILE:-}
   [ -z "${w_flag:-}" ] && with=${SERVER_SHELL_WITH:-}
   [ -z "${wo_flag:-}" ] && without=${SERVER_SHELL_WITHOUT:-}
+  [ -z "${e_flag:-}" ] && env_name=${SERVER_SHELL_ENV:-}
   [ "${SERVER_SHELL_YES:-}" = 1 ] && yes=1
   [ -n "${p_flag:-}${w_flag:-}${wo_flag:-}$profile$with$without$yes" ] && given=1
   with=$(echo "$with" | tr , ' ') without=$(echo "$without" | tr , ' ')
-  [ -z "$only" ] || { profile='' with='' without='' given=1; }
+  [ -z "$only" ] || { profile='' with='' without='' env_name='' given=1; }
   # An empty env var means unset; an empty --profile is an unknown profile (validate).
   # Without one, minimal on the 1st install; on an existing one, no profile (runs only add)
   if [ -z "${p_flag:-}" ] && [ -z "$profile" ] && ! grep -q '^component' "$STATE_FILE" 2>/dev/null; then
@@ -254,6 +305,7 @@ cmd_install() {
   link_file "$HOME/.zshrc" "$ROOT/profile/.zshrc"
   link_file "$HOME/.local/bin/server-shell" "$ROOT/bin/server-shell"
   [ -z "$skipped" ] || log "skipped:$skipped"
+  server_env
   log "done"
 }
 

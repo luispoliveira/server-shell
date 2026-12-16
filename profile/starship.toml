@@ -1,7 +1,10 @@
 # Prompt: [user@host] dir (branch *) $  -- ASCII only, readable without special fonts.
+# dir is fish-style: parent directories cut to 1 letter (/var/log -> /v/log).
 # User in bold red as root, green otherwise; $ in red after a failed command.
+# In the parentheses, when they apply: +ahead -behind the upstream, MERGING / REBASING n/m.
+# Before the $, only when they apply: [exit code], took <duration> (>= 5s), %<jobs>.
 add_newline = false
-format = '\[$username@$hostname\] $directory( $git_branch${custom.dirty}[\)](bold blue)) $character'
+format = '\[$username@$hostname${env_var.SERVER_SHELL_ENV_PROD}${env_var.SERVER_SHELL_ENV_OTHER}\] $directory( $git_branch${custom.dirty}$git_status$git_state[\)](bold blue)) $status$cmd_duration$jobs$character'
 
 [username]
 show_always = true
@@ -15,8 +18,21 @@ trim_at = ''
 format = '[$hostname]($style)'
 style = 'blue'
 
+# Server environment after the host: SERVER_SHELL_ENV from ~/.env, which the .zshrc
+# upper-cases into one of these two (prod/production or anything else)
+[env_var.SERVER_SHELL_ENV_PROD]
+variable = '_SERVER_SHELL_ENV_PROD'
+format = ' [$env_value]($style)'
+style = 'bold red'
+
+[env_var.SERVER_SHELL_ENV_OTHER]
+variable = '_SERVER_SHELL_ENV_OTHER'
+format = ' [$env_value]($style)'
+style = 'yellow'
+
 [directory]
 truncation_length = 1
+fish_style_pwd_dir_length = 1
 truncate_to_repo = false
 read_only = ''
 format = '[$path]($style)'
@@ -33,7 +49,37 @@ require_repo = true
 shell = ['sh']
 format = '[ *](yellow)'
 
+# Only ahead/behind (ASCII); the " *" stays custom.dirty, one symbol for any change
+[git_status]
+format = '( $ahead_behind)'
+ahead = '+$count'
+behind = '-$count'
+diverged = '+$ahead_count -$behind_count'
+up_to_date = ''
+
+# A merge, rebase, cherry-pick, ... in progress
+[git_state]
+format = ' [$state( $progress_current/$progress_total)]($style)'
+style = 'yellow'
+
 [character]
 success_symbol = '[\$](green)'
 error_symbol = '[\$](red)'
 format = '$symbol '
+
+# Last command, before the $: shown only when there is something to say
+[status]
+disabled = false
+format = '[\[$status\]]($style) '
+style = 'red'
+
+[cmd_duration]
+min_time = 5000
+format = 'took [$duration]($style) '
+style = 'yellow'
+
+[jobs]
+symbol = '%'
+number_threshold = 1
+format = '[$symbol$number]($style) '
+style = 'blue'

@@ -72,6 +72,16 @@ then
     source "$HOME/.env"
 fi
 
+# Environment label in the prompt (profile/starship.toml): SERVER_SHELL_ENV (from ~/.env)
+# upper-cased, in one of two variables because an env_var style cannot depend on the value
+unset _SERVER_SHELL_ENV_PROD _SERVER_SHELL_ENV_OTHER
+if [[ -n ${SERVER_SHELL_ENV:-} ]]; then
+  case ${(L)SERVER_SHELL_ENV} in
+    prod | production) export _SERVER_SHELL_ENV_PROD=${(U)SERVER_SHELL_ENV} ;;
+    *) export _SERVER_SHELL_ENV_OTHER=${(U)SERVER_SHELL_ENV} ;;
+  esac
+fi
+
 # Upstream sync shortcuts
 alias us-main="git checkout main; git fetch upstream && git reset --hard upstream/main && git push; git checkout -"
 alias us-master="git checkout master; git fetch upstream && git reset --hard upstream/master && git push; git checkout -"

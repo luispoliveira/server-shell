@@ -64,24 +64,96 @@ only_ascii() { [ -z "$(printf '%s' "$1" | strip | LC_ALL=C tr -d ' -~')" ]; }
 host=$(hostname)
 
 p=$(cd /var/log && prompt)
-check "prompt outside a repo: [root@host] log \$ " [ "$(printf '%s' "$p" | strip)" = "[root@$host] log \$ " ]
+check "prompt outside a repo: [root@host] /v/log \$ " [ "$(printf '%s' "$p" | strip)" = "[root@$host] /v/log \$ " ]
 check "prompt: only ASCII (outside a repo)" only_ascii "$p"
 check "prompt as root: user in bold red" sh -c 'printf "%s" "$1" | grep -qF "${2}[1;31mroot"' _ "$p" "$ESC"
+check "prompt at /: dir is /" [ "$(cd / && prompt | strip)" = "[root@$host] / \$ " ]
+check "prompt at home: dir is ~" [ "$(cd && prompt | strip)" = "[root@$host] ~ \$ " ]
+mkdir -p "$HOME/workspace/app"
+check "prompt under home: ~/w/app" [ "$(cd "$HOME/workspace/app" && prompt | strip)" = "[root@$host] ~/w/app \$ " ]
+rm -rf "$HOME/workspace"
 
-repo=$(mktemp -d)/app
+# fixed path, so the fish-style dir in the expected text does not depend on mktemp
+repo=/srv/app
+rm -rf "$repo"
 git init -q -b main "$repo"
 git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 p=$(cd "$repo" && prompt)
-check "prompt in a clean repo: (main) before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] app (main) \$ " ]
+check "prompt in a clean repo: /s/app (main) before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] /s/app (main) \$ " ]
 check "prompt: only ASCII (clean repo)" only_ascii "$p"
 touch "$repo/new-file"
 p=$(cd "$repo" && prompt)
-check "prompt in a repo with changes: (main *) before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] app (main *) \$ " ]
+check "prompt in a repo with changes: (main *) before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] /s/app (main *) \$ " ]
 check "prompt: only ASCII (repo with changes)" only_ascii "$p"
+
+# git inside the parentheses: ahead/behind the upstream, an operation in progress
+gc() { d=$1; shift; git -C "$d" -c user.name=t -c user.email=t@t "$@"; }
+prompt_has() { (cd "$1" && prompt) | strip | grep -qF -- "$2"; }
+rm -rf /srv/up /srv/clone /srv/merge
+git init -q -b main /srv/up
+gc /srv/up commit -q --allow-empty -m init
+git clone -q /srv/up /srv/clone
+check "git up to date: only the branch" prompt_has /srv/clone "/s/clone (main) \$ "
+gc /srv/clone commit -q --allow-empty -m a
+gc /srv/clone commit -q --allow-empty -m b
+check "git 2 to push: (main +2)" prompt_has /srv/clone "(main +2)"
+gc /srv/up commit -q --allow-empty -m c
+git -C /srv/clone fetch -q
+check "git diverged: (main +2 -1)" prompt_has /srv/clone "(main +2 -1)"
+check "prompt: only ASCII (diverged)" only_ascii "$(cd /srv/clone && prompt)"
+gc /srv/clone reset -q --hard origin/main~1
+check "git 1 to pull: (main -1)" prompt_has /srv/clone "(main -1)"
+git init -q -b main /srv/merge
+echo a > /srv/merge/f; gc /srv/merge add f; gc /srv/merge commit -q -m a
+gc /srv/merge checkout -q -b feature
+echo b > /srv/merge/f; gc /srv/merge commit -q -am b
+gc /srv/merge checkout -q main
+echo c > /srv/merge/f; gc /srv/merge commit -q -am c
+gc /srv/merge checkout -q feature
+gc /srv/merge merge -q main >/dev/null 2>&1
+check "git merge with conflicts: (feature * MERGING)" prompt_has /srv/merge "(feature * MERGING)"
+check "prompt: only ASCII (merging)" only_ascii "$(cd /srv/merge && prompt)"
+gc /srv/merge merge --abort
+gc /srv/merge rebase -q main >/dev/null 2>&1
+check "git rebase with conflicts: (HEAD * REBASING 1/1)" prompt_has /srv/merge "(HEAD * REBASING 1/1)"
+check "prompt: only ASCII (rebasing)" only_ascii "$(cd /srv/merge && prompt)"
+
+# environment label: SERVER_SHELL_ENV in ~/.env, through the .zshrc (zsh -i)
+# env_prompt VALUE: prompt in /var/log with SERVER_SHELL_ENV=VALUE in ~/.env (none: no line)
+env_prompt() {
+  [ "$1" = none ] || printf 'SERVER_SHELL_ENV=%s\n' "$1" > "$HOME/.env"
+  # STARSHIP_SHELL empty: plain colour codes, without zsh's %{ %} wrapping
+  (cd /var/log && zsh -i -c 'STARSHIP_SHELL= starship prompt' 2>/dev/null)
+  rm -f "$HOME/.env"
+}
+p=$(env_prompt prod)
+check "env prod: [root@host PROD] /v/log \$ " [ "$(printf '%s' "$p" | strip)" = "[root@$host PROD] /v/log \$ " ]
+check "env prod: PROD in bold red" sh -c 'printf "%s" "$1" | grep -qF "${2}[1;31mPROD"' _ "$p" "$ESC"
+check "env prod: only ASCII" only_ascii "$p"
+p=$(env_prompt Production)
+check "env Production: PRODUCTION in bold red" sh -c 'printf "%s" "$1" | grep -qF "${2}[1;31mPRODUCTION"' _ "$p" "$ESC"
+p=$(env_prompt staging)
+check "env staging: STAGING] in the prompt" sh -c 'printf "%s" "$1" | grep -qF "STAGING]"' _ "$(printf '%s' "$p" | strip)"
+check "env staging: STAGING in yellow" sh -c 'printf "%s" "$1" | grep -qF "${2}[33mSTAGING"' _ "$p" "$ESC"
+check "env staging: only ASCII" only_ascii "$p"
+check "env empty: no label" [ "$(env_prompt '' | strip)" = "[root@$host] /v/log \$ " ]
+check "env unset: no label" [ "$(env_prompt none | strip)" = "[root@$host] /v/log \$ " ]
 
 p=$(cd /var/log && prompt --status=1)
 check "prompt after a failed command: \$ in red" sh -c 'printf "%s" "$1" | grep -qF "${2}[31m\$"' _ "$p" "$ESC"
 check "prompt: only ASCII (failed command)" only_ascii "$p"
+
+# feedback of the last command, before the $: exit code, duration >= 5s, jobs
+p=$(cd /var/log && prompt --status=130)
+check "exit 130: prompt ends in /v/log [130] \$ " [ "$(printf '%s' "$p" | strip)" = "[root@$host] /v/log [130] \$ " ]
+check "exit 130: [130] in red" sh -c 'printf "%s" "$1" | grep -qF "${2}[31m[130]"' _ "$p" "$ESC"
+p=$(cd /var/log && prompt --cmd-duration=6000)
+check "6s command: took 6s before \$" [ "$(printf '%s' "$p" | strip)" = "[root@$host] /v/log took 6s \$ " ]
+check "3s command, exit 0, no jobs: no feedback" [ "$(cd /var/log && prompt --status=0 --cmd-duration=3000 --jobs=0 | strip)" = "[root@$host] /v/log \$ " ]
+check "1 job: %1 before \$" [ "$(cd /var/log && prompt --jobs=1 | strip)" = "[root@$host] /v/log %1 \$ " ]
+p=$(cd /var/log && prompt --status=130 --cmd-duration=65000 --jobs=2)
+check "all feedback: [130] took 1m5s %2, in that order" [ "$(printf '%s' "$p" | strip)" = "[root@$host] /v/log [130] took 1m5s %2 \$ " ]
+check "prompt: only ASCII (feedback)" only_ascii "$p"
 
 # --- PATH, overrides, personal functions -------------------------------------
 
